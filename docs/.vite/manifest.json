@@ -31,7 +31,7 @@
     "name": "supplies"
   },
   "index.html": {
-    "file": "assets/index-B4DTRtQ4.js",
+    "file": "assets/index-BECMx94b.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -54,11 +54,11 @@
       "src/components/forms/CookDialog.jsx"
     ],
     "css": [
-      "assets/index-CjhOUCx2.css"
+      "assets/index-bu9LcnPw.css"
     ]
   },
   "src/components/fermentation/FermentationTracker.jsx": {
-    "file": "assets/FermentationTracker-BuuaKHDR.js",
+    "file": "assets/FermentationTracker-p1_99QT8.js",
     "name": "FermentationTracker",
     "src": "src/components/fermentation/FermentationTracker.jsx",
     "isDynamicEntry": true,
@@ -82,7 +82,7 @@
     ]
   },
   "src/components/forms/DishForm.jsx": {
-    "file": "assets/DishForm-1Qt1ZCQ1.js",
+    "file": "assets/DishForm-7uMkYlt3.js",
     "name": "DishForm",
     "src": "src/components/forms/DishForm.jsx",
     "isDynamicEntry": true,
@@ -95,7 +95,7 @@
     ]
   },
   "src/components/pages/CategoryManagerPage.jsx": {
-    "file": "assets/CategoryManagerPage-BAQGTZ72.js",
+    "file": "assets/CategoryManagerPage-BGfHAyTO.js",
     "name": "CategoryManagerPage",
     "src": "src/components/pages/CategoryManagerPage.jsx",
     "isDynamicEntry": true,
@@ -107,7 +107,7 @@
     ]
   },
   "src/components/pages/DataPage.jsx": {
-    "file": "assets/DataPage-BK5mXTlp.js",
+    "file": "assets/DataPage-CbGQJOH-.js",
     "name": "DataPage",
     "src": "src/components/pages/DataPage.jsx",
     "isDynamicEntry": true,
@@ -118,7 +118,7 @@
     ]
   },
   "src/components/pages/DishManagerPanel.jsx": {
-    "file": "assets/DishManagerPanel-CZafkxxW.js",
+    "file": "assets/DishManagerPanel-CpUYUJn4.js",
     "name": "DishManagerPanel",
     "src": "src/components/pages/DishManagerPanel.jsx",
     "isDynamicEntry": true,
@@ -130,7 +130,7 @@
     ]
   },
   "src/components/pages/RecipePage.jsx": {
-    "file": "assets/RecipePage-CT_wq_Kt.js",
+    "file": "assets/RecipePage-BTpid51b.js",
     "name": "RecipePage",
     "src": "src/components/pages/RecipePage.jsx",
     "isDynamicEntry": true,

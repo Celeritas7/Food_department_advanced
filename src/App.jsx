@@ -11,18 +11,20 @@ import { aggregateRequirements } from './engines/quantity.js';
 import { computePriorityPropagation } from './engines/priorityPropagation.js';
 import { computeDynamicPriority } from './engines/dynamicPriority.js';
 import { runAtomicPrepare, runAtomicBuy, runAtomicStoreInFridge, runAtomicMarkEaten } from './engines/storageAtomicity.js';
+import { migratePage, MORE_PAGES, getUseSoonItems } from './engines/today.js';
 
 // UI Components
 import Toast from './components/ui/Toast';
 import Modal from './components/ui/Modal';
-import { PkgIcon, LayerIcon, DishIcon, CartIcon, DataIcon, AlertIcon } from './components/ui/Icons';
+import { PkgIcon, DishIcon, CartIcon, TodayIcon, MoreIcon } from './components/ui/Icons';
 
 // Pages
 import IngredientsPage from './components/pages/IngredientsPage';
 import PrepsPage from './components/pages/PrepsPage';
 import DishesPage from './components/pages/DishesPage';
 import ShopPage from './components/pages/ShopPage';
-import ExpiryAlertPage from './components/pages/ExpiryAlertPage';
+import TodayPage from './components/pages/TodayPage';
+import MorePage from './components/pages/MorePage';
 
 // Forms
 import IngredientForm from './components/forms/IngredientForm';
@@ -45,7 +47,13 @@ const PageLoading = () => (
 
 export default function App() {
   // ─── State (persisted in sessionStorage) ───────────────
-  const [page, setPageRaw] = useState(() => sessionStorage.getItem('fd_page') || 'dish');
+  // Today is the home page. Old saved values (e.g. the removed 'alert'
+  // Expiry tab) are mapped to a page that still exists.
+  const [page, setPageRaw] = useState(() => {
+    const p = migratePage(sessionStorage.getItem('fd_page'));
+    sessionStorage.setItem('fd_page', p);
+    return p;
+  });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [modal, setModal] = useState({});
@@ -174,10 +182,8 @@ export default function App() {
     [prioritizedDishes, dishIngs, dishInts, intIngs, ingredients, intermediates]
   );
 
-  const urgentCount = useMemo(() =>
-    enrichedIngredients.filter(i => i.stock_qty > 0 && (i._spoilage?.status === 'Expired' || i._spoilage?.status === 'NearExpiry')).length,
-    [enrichedIngredients]
-  );
+  // Same rule as Today's "Use soon" list so the badge matches the list
+  const urgentCount = useMemo(() => getUseSoonItems(enrichedIngredients).length, [enrichedIngredients]);
 
   // ─── Actions: Ingredients ────────────────────────────
   const handleAddIngredient = async (data) => {
@@ -612,12 +618,36 @@ export default function App() {
     );
   }
 
+  // Today's "See all" links open the Dishes Plan tab (no Planned-only filter)
+  const openDishesPlan = () => {
+    sessionStorage.setItem('fd_dishTab', 'planner');
+    sessionStorage.setItem('fd_dishPlannedOnly', '0');
+    setPage('dish');
+  };
+
   // ─── Render ──────────────────────────────────────────
   return (
     <div>
       {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
 
       {/* Pages */}
+      {page === 'today' && (
+        <TodayPage
+          ingredients={enrichedIngredients}
+          dishes={enrichedDishes}
+          dishIngs={dishIngs}
+          toBuyCount={shoppingList.toBuy}
+          onMarkEaten={handleMarkEaten}
+          onClearIngredient={handleClearIngredient}
+          onUndoClearIngredient={handleUndoClearIngredient}
+          onBuy={(ig) => setModal({ type: 'buyIng', data: ig })}
+          onCook={(d) => handleCookDish(d)}
+          onRecipe={(d) => setRecipeDish(d)}
+          onOpenDishes={openDishesPlan}
+          onOpenShop={() => setPage('shop')}
+        />
+      )}
+      {page === 'more' && <MorePage onOpen={setPage} />}
       {page === 'ing' && (
         <IngredientsPage
           ingredients={enrichedIngredients}
@@ -676,8 +706,6 @@ export default function App() {
           onAddGeneral={handleAddGeneralItem}
           onToggleGeneral={handleToggleGeneralItem}
           onDeleteGeneral={handleDeleteGeneralItem}
-          onClearIngredient={handleClearIngredient}
-          onUndoClearIngredient={handleUndoClearIngredient}
         />
       )}
       {page === 'data' && (
@@ -703,42 +731,33 @@ export default function App() {
           onMoveDishCountries={handleMoveDishCountries}
           onBulkRenameDishType={handleBulkRenameDishType}
           onMoveDishTypes={handleMoveDishTypes}
-          onBack={() => setPage('data')}
+          onBack={() => setPage('more')}
           notify={notify}
         />
         </Suspense>
       )}
-      {page === 'alert' && (
-        <ExpiryAlertPage
-          ingredients={enrichedIngredients}
-          dishes={enrichedDishes}
-          dishIngs={dishIngs}
-          dishInts={dishInts}
-          intermediates={enrichedIntermediates}
-          onCook={(d) => handleCookDish(d)}
-          onBuy={(ig) => setModal({ type: 'buyIng', data: ig })}
-          onClearIngredient={handleClearIngredient}
-          onUndoClearIngredient={handleUndoClearIngredient}
-        />
-      )}
-      {page === 'fermentation' && <main className="max-w-3xl mx-auto p-4 pb-24 space-y-4"><button className="underline" onClick={() => setPage('data')}>← Data</button><Suspense fallback={<p>Loading…</p>}><FermentationTracker initiallyOpen /></Suspense></main>}
+      {page === 'fermentation' && <main className="max-w-3xl mx-auto p-4 pb-24 space-y-4"><button className="underline" onClick={() => setPage('more')}>← More</button><Suspense fallback={<p>Loading…</p>}><FermentationTracker initiallyOpen /></Suspense></main>}
       {/* Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 bg-white border-t z-20">
         <div className="max-w-4xl mx-auto flex justify-around">
           {[
-            { key: 'alert', icon: AlertIcon, label: 'Expiry', color: 'tomato', badge: urgentCount },
-            { key: 'ing', icon: PkgIcon, label: 'Ingredients', color: 'terracotta' },
+            { key: 'today', icon: TodayIcon, label: 'Today', color: 'terracotta', badge: urgentCount, badgeLabel: 'to use soon' },
             { key: 'dish', icon: DishIcon, label: 'Dishes', color: 'terracotta' },
-            { key: 'shop', icon: CartIcon, label: 'Shop', color: 'terracotta', badge: shoppingList.toBuy },
-            { key: 'int', icon: LayerIcon, label: 'Preps', color: 'purple' },
-            { key: 'data', icon: DataIcon, label: 'Data', color: 'charcoal' },
-          ].map(tab => (
-            <button key={tab.key} onClick={() => setPage(tab.key)} className={`flex flex-col items-center gap-0.5 py-2 px-1.5 relative ${(page === tab.key || (tab.key === 'data' && ['cat','fermentation'].includes(page))) ? `text-${tab.color}` : 'text-warm-gray'}`}>
+            { key: 'shop', icon: CartIcon, label: 'Shop', color: 'terracotta', badge: shoppingList.toBuy, badgeLabel: 'to buy' },
+            { key: 'ing', icon: PkgIcon, label: 'Ingredients', color: 'terracotta' },
+            { key: 'more', icon: MoreIcon, label: 'More', color: 'charcoal' },
+          ].map(tab => {
+            const active = page === tab.key || (tab.key === 'more' && MORE_PAGES.includes(page));
+            return (
+            <button key={tab.key} onClick={() => setPage(tab.key)} aria-current={active ? 'page' : undefined}
+              aria-label={tab.badge > 0 ? `${tab.label}, ${tab.badge} ${tab.badgeLabel}` : tab.label}
+              className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2 px-1 relative ${active ? `text-${tab.color}` : 'text-warm-gray'}`}>
               <tab.icon />
-              <span className="text-xs">{tab.label}</span>
-              {tab.badge > 0 && <span className="absolute top-1 right-0 w-4 h-4 bg-tomato text-white text-xs rounded-full flex items-center justify-center">{tab.badge}</span>}
+              <span className="text-xs whitespace-nowrap">{tab.label}</span>
+              {tab.badge > 0 && <span className="absolute top-1 left-1/2 ml-2 min-w-[16px] h-4 px-1 bg-tomato text-white text-xs rounded-full flex items-center justify-center">{tab.badge}</span>}
             </button>
-          ))}
+            );
+          })}
         </div>
       </nav>
 
