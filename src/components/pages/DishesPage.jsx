@@ -1,13 +1,16 @@
 import { scaleQuantity, formatQuantity } from '../../engines/scaling.js';
 import { stockStatus, stockLabel } from '../../engines/pantry.js';
 /**
- * DishesPage.jsx — 4-tab layout:
- *   📖 Menu Planner (smart hub ranked by % completeness)
- *   🔥 In Progress (finalized)
- *   ✅ Cooked (done/fridge)
- *   📋 All (everything)
+ * DishesPage.jsx — 4 sub-tabs:
+ *   📖 Plan     (Menu Planner ranked by % completeness; "Planned only" chip)
+ *   🔥 Cooking  (In Progress)
+ *   🧊 Fridge   (In Fridge, oldest first)
+ *   🗂️ All      (everything; "Cooked" chip)
+ * Internally the chips map back to the old Planned / Cooked views, so every
+ * filter, sort and card action behaves as before.
  */
 import { useState, useMemo, useRef, useEffect } from 'react';
+import { migrateDishTab } from '../../engines/today.js';
 import { DishIcon, PlusIcon, EditIcon } from '../ui/Icons';
 import FilterBar from '../ui/FilterBar';
 import { getDishTypeEmoji, getCountryFlag, getIngredientEmoji } from '../../config/emoji.js';
@@ -311,7 +314,27 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
     if (d && onRevert) onRevert(d, restoreStock);
   };
 
-  const [tab, setTabRaw] = useState(() => sessionStorage.getItem('fd_dishTab') || 'planner');
+  // Saved state from the old 6-tab layout is migrated (planned → Plan +
+  // Planned only, cooked → All + Cooked) so nobody lands on a missing tab.
+  const [initialTabs] = useState(() => {
+    const m = migrateDishTab(
+      sessionStorage.getItem('fd_dishTab'),
+      sessionStorage.getItem('fd_dishPlannedOnly') === '1',
+      sessionStorage.getItem('fd_dishCookedOnly') === '1');
+    sessionStorage.setItem('fd_dishTab', m.tab);
+    sessionStorage.setItem('fd_dishPlannedOnly', m.plannedOnly ? '1' : '0');
+    sessionStorage.setItem('fd_dishCookedOnly', m.cookedOnly ? '1' : '0');
+    return m;
+  });
+  const [visibleTab, setVisibleTabRaw] = useState(initialTabs.tab);
+  const [plannedOnly, setPlannedOnlyRaw] = useState(initialTabs.plannedOnly);
+  const [cookedOnly, setCookedOnlyRaw] = useState(initialTabs.cookedOnly);
+  const setPlannedOnly = (v) => { setPlannedOnlyRaw(v); sessionStorage.setItem('fd_dishPlannedOnly', v ? '1' : '0'); };
+  const setCookedOnly = (v) => { setCookedOnlyRaw(v); sessionStorage.setItem('fd_dishCookedOnly', v ? '1' : '0'); };
+  // `tab` is the effective view the rest of the page uses (unchanged logic).
+  const tab = visibleTab === 'planner' && plannedOnly ? 'planned'
+    : visibleTab === 'all' && cookedOnly ? 'cooked'
+    : visibleTab;
   const [countryFilter, setCountryFilterRaw] = useState(() => { try { return JSON.parse(sessionStorage.getItem('fd_dishCountry')) || []; } catch { return []; } });
   const [typeFilter, setTypeFilterRaw] = useState(() => { try { return JSON.parse(sessionStorage.getItem('fd_dishType')) || []; } catch { return []; } });
   const [minCompleteness, setMinCompletenessRaw] = useState(() => parseInt(sessionStorage.getItem('fd_dishMin')) || 0);
@@ -362,7 +385,7 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
     return byDish;
   }, [showStock, dishes, dishIngs, dishInts, ingredients, intermediates]);
 
-  const setTab = (v) => { setTabRaw(v); sessionStorage.setItem('fd_dishTab', v); };
+  const setTab = (v) => { setVisibleTabRaw(v); sessionStorage.setItem('fd_dishTab', v); };
   const setCountryFilter = (v) => { const val = typeof v === 'function' ? v(countryFilter) : v; setCountryFilterRaw(val); sessionStorage.setItem('fd_dishCountry', JSON.stringify(val)); };
   const setTypeFilter = (v) => { const val = typeof v === 'function' ? v(typeFilter) : v; setTypeFilterRaw(val); sessionStorage.setItem('fd_dishType', JSON.stringify(val)); };
   const setMinCompleteness = (v) => { setMinCompletenessRaw(v); sessionStorage.setItem('fd_dishMin', String(v)); };
@@ -464,12 +487,10 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
   }, [filtered, tab]);
 
   const tabs = [
-    { key: 'planner', label: '📖 Menu Planner', count: counts.planner },
-    { key: 'planned', label: '📋 Planned', count: counts.planned },
-    { key: 'progress', label: '🔥 In Progress', count: counts.progress },
-    { key: 'cooked', label: '✅ Cooked', count: counts.cooked },
-    { key: 'fridge', label: '🧊 Fridge', count: counts.fridge },
-    { key: 'all', label: '📋 All', count: counts.all },
+    { key: 'planner', icon: '📖', label: 'Plan', count: counts.planner, title: 'Menu Planner' },
+    { key: 'progress', icon: '🔥', label: 'Cooking', count: counts.progress, title: 'In Progress' },
+    { key: 'fridge', icon: '🧊', label: 'Fridge', count: counts.fridge, title: 'In the fridge' },
+    { key: 'all', icon: '🗂️', label: 'All', count: counts.all, title: 'All dishes' },
   ];
 
   return (
@@ -505,17 +526,37 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
 
       <main className="max-w-4xl mx-auto px-4 py-4">
         {/* Tab bar */}
-        <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+        <div className="grid grid-cols-4 gap-1.5 mb-3" role="group" aria-label="Dish views">
           {tabs.map(t => (
-            <button key={t.key} onClick={() => { setTab(t.key); setMinCompleteness(0); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap flex items-center gap-1.5 ${
-                tab === t.key ? 'bg-terracotta text-white' : 'bg-white text-warm-gray border'
+            <button key={t.key} onClick={() => { setTab(t.key); setMinCompleteness(0); }} title={t.title}
+              aria-pressed={visibleTab === t.key}
+              className={`min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap flex flex-col items-center justify-center gap-0.5 ${
+                visibleTab === t.key ? 'bg-terracotta text-white' : 'bg-white text-warm-gray border'
               }`}>
-              {t.label}
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${tab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span>
+              <span aria-hidden="true">{t.icon}</span>
+              <span className="flex items-center gap-1">{t.label}
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${visibleTab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span></span>
             </button>
           ))}
         </div>
+
+        {/* Filter chips that bring back the old Planned and Cooked views */}
+        {visibleTab === 'planner' && (
+          <div className="flex gap-1.5 mb-3">
+            <button onClick={() => { setPlannedOnly(!plannedOnly); setMinCompleteness(0); }} aria-pressed={plannedOnly}
+              className={`text-xs px-3 py-1.5 rounded-full font-medium border ${plannedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
+              📋 Planned only <span className="opacity-80">({counts.planned})</span>
+            </button>
+          </div>
+        )}
+        {visibleTab === 'all' && (
+          <div className="flex gap-1.5 mb-3">
+            <button onClick={() => setCookedOnly(!cookedOnly)} aria-pressed={cookedOnly}
+              className={`text-xs px-3 py-1.5 rounded-full font-medium border ${cookedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
+              ✅ Cooked <span className="opacity-80">({counts.cooked})</span>
+            </button>
+          </div>
+        )}
 
         {/* Search + Filters ▾ */}
         {(() => {
@@ -620,8 +661,8 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
           <div className="text-center py-16">
             <p className="text-warm-gray">
               {tab === 'planner' && 'No dishes yet — add some!'}
-              {tab === 'planned' && 'No planned dishes. Set a dish to Planned to see it here.'}
-              {tab === 'progress' && 'No dishes in progress. Use 📖 Menu Planner to start dishes.'}
+              {tab === 'planned' && 'No planned dishes. Set a dish to Planned, or turn off “Planned only”.'}
+              {tab === 'progress' && 'No dishes cooking. Use 📖 Plan to start dishes.'}
               {tab === 'cooked' && 'No cooked dishes yet.'}
               {tab === 'fridge' && 'Nothing in the fridge. Cook a dish and store it here.'}
               {tab === 'all' && 'No dishes.'}

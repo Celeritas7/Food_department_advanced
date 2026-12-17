@@ -4,17 +4,17 @@ import { ingredientPurchaseNotes } from '../../engines/supplies.js';
 import { scaleQuantity, formatQuantity } from '../../engines/scaling.js';
 import { stockLabel } from '../../engines/pantry.js';
 /**
- * ShopPage.jsx — Shopping list with Layout B + three tabs:
- *  1. To Buy — dish cards + aggregated shopping list + ready to cook
- *  2. In Stock — review ingredients you have for planned dishes
- *  3. Use It Up — expiring ingredients + recipe suggestions
+ * ShopPage.jsx — the shopping list only.
+ *  Groceries: Buy / Check list (dish cards + aggregated list + ready to cook),
+ *             with "In Stock" one tap away at the bottom of the list
+ *  Equipment: per-recipe equipment to buy or check
+ *  General:   non-food items
+ * Expiring ingredients ("Use It Up") moved to the Today screen's Use soon list.
  */
 import { useState, useMemo } from 'react';
 import { CartIcon } from '../ui/Icons';
 import { PriorityBadge } from '../ui/Badges';
 import { getCatEmoji, getIngredientEmoji } from '../../config/emoji.js';
-import UsedUpPopup from '../ui/UsedUpPopup.jsx';
-import UndoToast from '../ui/UndoToast.jsx';
 
 const GENERAL_CATEGORIES = ['Stationery', 'Cleaning', 'Personal', 'Household', 'Electronics', 'Daily Need', 'Other'];
 const GENERAL_CAT_STYLES = {
@@ -27,51 +27,12 @@ const GENERAL_CAT_STYLES = {
   Other:         'bg-light-gray/30 text-warm-gray',
 };
 
-// Mirror DishesPage priority-as-color (kept inline to avoid touching other files).
-const PRIORITY_COLORS = {
-  high:   { bg: '#FFF1EA', border: '#D97757' },
-  normal: { bg: '#FAF4E8', border: '#C4B697' },
-  low:    { bg: '#F0F7F1', border: '#7AAD89' },
-};
-function priorityVariant(p) {
-  if (p == null) return 'normal';
-  if (p <= 2) return 'high';
-  if (p === 3) return 'normal';
-  return 'low';
-}
-function priorityCardStyle(p) {
-  const v = PRIORITY_COLORS[priorityVariant(p)];
-  return { backgroundColor: v.bg, borderLeft: `4px solid ${v.border}` };
-}
-
-export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, dishInts, intermediates, onBuy, onCheckStock, onCook, onOpenRecipe, generalShoppingItems = [], onAddGeneral, onToggleGeneral, onDeleteGeneral, onClearIngredient, onUndoClearIngredient }) {
-  // ▶ Phase C2: confirmation popup + 5s inline undo toast for "Used Up" flow
-  const [confirming, setConfirming] = useState(null);
-  const [undoState, setUndoState] = useState(null);
-
-  const handleConfirmUsedUp = async (reason) => {
-    const ing = confirming;
-    setConfirming(null);
-    if (!ing || !onClearIngredient) return;
-    const result = await onClearIngredient(ing, reason);
-    if (result) {
-      setUndoState({ ingredient: ing, logId: result.logId, prevStockQty: result.prevStockQty, reason });
-    }
-  };
-
-  const handleUndo = async () => {
-    const s = undoState;
-    setUndoState(null);
-    if (s && onUndoClearIngredient) {
-      await onUndoClearIngredient(s.ingredient, s.logId, s.prevStockQty);
-    }
-  };
-
+export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, dishInts, intermediates, onBuy, onCheckStock, onCook, onOpenRecipe, generalShoppingItems = [], onAddGeneral, onToggleGeneral, onDeleteGeneral }) {
   const [topTab, setTopTabRaw] = useState(() => {
     try { const saved = localStorage.getItem('fd_shop_top_tab'); return ['general','equipment'].includes(saved) ? saved : 'groceries'; } catch { return 'groceries'; }
   });
   const setTopTab = (v) => { setTopTabRaw(v); try { localStorage.setItem('fd_shop_top_tab', v); } catch {} };
-  const [tab, setTab] = useState('buy');
+  const [tab, setTab] = useState('buy'); // 'buy' | 'stock'
   const [expandedDishId, setExpandedDishId] = useState(null);
   const [catFilter, setCatFilter] = useState([]);
   const [generalAddOpen, setGeneralAddOpen] = useState(false);
@@ -127,7 +88,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
     const active = dishes.filter(d => d.status === 'In Progress');
     return active.map(d => {
       // Rows and counts come from the shared availability engine (includes
-      // preps), so the card, its detail list and the Dishes/Expiry pages agree.
+      // preps), so the card, its detail list and the Dishes/Today pages agree.
       const av = d._availability || {};
       const missingIngIds = new Set((av.missing || []).map(m => m.ingredientId));
       const missingIntIds = new Set((av.missingInts || []).map(m => m.intermediateId));
@@ -161,39 +122,10 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
   const readyDishes = useMemo(() => plannedDishCards.filter(d => d.canCook), [plannedDishCards]);
   const needBuyDishes = useMemo(() => plannedDishCards.filter(d => !d.canCook), [plannedDishCards]);
 
-  // Expiry data
-  const expiringItems = useMemo(() => {
-    return ingredients
-      .filter(i => i.stock_qty > 0 && i._spoilage && (i._spoilage.status === 'Expired' || i._spoilage.status === 'NearExpiry'))
-      .sort((a, b) => (a._spoilage.daysRemaining ?? 999) - (b._spoilage.daysRemaining ?? 999));
-  }, [ingredients]);
-
-  const expiryRecipes = useMemo(() => {
-    if (!expiringItems.length) return [];
-    const expiringIds = new Set(expiringItems.map(i => i.id));
-    const activeDishes = dishes.filter(d => d.status !== 'Cooked');
-    return activeDishes.map(d => {
-      const myIngs = dishIngs.filter(di => di.dish_id === d.id);
-      const usesExpiring = myIngs.filter(di => expiringIds.has(di.ingredient_id));
-      if (!usesExpiring.length) return null;
-      const expiringNames = usesExpiring.map(di => {
-        const ig = ingredients.find(i => i.id === di.ingredient_id);
-        return ig?.name || '?';
-      });
-      return { ...d, expiringCount: usesExpiring.length, expiringNames, totalIngs: myIngs.length, canCook: d._availability?.canCook || false };
-    }).filter(Boolean).sort((a, b) => b.expiringCount - a.expiringCount || (a.canCook ? -1 : 1));
-  }, [expiringItems, dishes, dishIngs, ingredients]);
-
   // Category filter for In Stock tab
   const inStockCats = useMemo(() => [...new Set(inStockItems.map(i => i.category).filter(Boolean))].sort(), [inStockItems]);
   const filteredInStock = catFilter.length ? inStockItems.filter(i => catFilter.includes(i.category)) : inStockItems;
   const toggleCat = (c) => setCatFilter(prev => prev.includes(c) ? prev.filter(v => v !== c) : [...prev, c]);
-
-  const tabs = [
-    { key: 'buy', label: 'Buy / Check', count: toBuyItems.length, dot: 'bg-red-500' },
-    { key: 'stock', label: 'In Stock', count: inStockItems.length, dot: 'bg-emerald-500' },
-    { key: 'expiry', label: 'Use It Up', count: expiringItems.length, dot: 'bg-amber-500' },
-  ];
 
   // Completion ring SVG
   const Ring = ({ pct, size = 32, color = '#f97316' }) => {
@@ -219,7 +151,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
             <div className="w-10 h-10 rounded-xl bg-terracotta/10 flex items-center justify-center text-terracotta"><CartIcon /></div>
             <div>
               <h1 className="font-semibold text-xl">🛒 Shopping</h1>
-              <p className="text-sm text-warm-gray">{topTab === 'general' ? 'Non-food items' : 'In Progress dishes only'}</p>
+              <p className="text-sm text-warm-gray">{topTab === 'general' ? 'Non-food items' : topTab === 'equipment' ? 'Equipment for In Progress dishes' : tab === 'stock' ? 'Already in stock for In Progress dishes' : 'In Progress dishes only'}</p>
             </div>
           </div>
           {/* Top-level Groceries | General toggle */}
@@ -240,21 +172,6 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
               aria-pressed={topTab === 'general'}
             >🧴 General</button>
           </div>
-          {topTab === 'groceries' && (
-            <div className="flex gap-2">
-              {tabs.map(t => (
-                <button key={t.key} onClick={() => { setTab(t.key); setCatFilter([]); setExpandedDishId(null); }}
-                  className={`flex-1 py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-all ${
-                    tab === t.key ? 'bg-terracotta text-white shadow-md' : 'bg-white text-warm-gray border'
-                  }`}>
-                  {t.label}
-                  <span className={`text-xs min-w-[20px] h-5 flex items-center justify-center rounded-full px-1.5 ${
-                    tab === t.key ? 'bg-white/20' : 'bg-cream'
-                  }`}>{t.count}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </header>
 
@@ -427,12 +344,23 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                 )}
               </>
             )}
+
+            {/* In Stock moved here from its own tab */}
+            {inStockItems.length > 0 && (
+              <button onClick={() => { setTab('stock'); setCatFilter([]); setExpandedDishId(null); }}
+                className="w-full min-h-[44px] flex items-center justify-between px-4 py-3 rounded-xl bg-white border border-sage/30 text-sm font-semibold text-sage">
+                <span>✓ Already in stock for these dishes ({inStockItems.length})</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
           </div>
         )}
 
         {/* ═══════════ IN STOCK TAB ═══════════ */}
         {tab === 'stock' && (
           <>
+            <button onClick={() => { setTab('buy'); setCatFilter([]); }}
+              className="mb-3 text-sm font-semibold text-terracotta">← Back to shopping list</button>
             {inStockCats.length > 1 && (
               <div className="flex flex-wrap gap-1.5 mb-3">
                 {inStockCats.map(c => (
@@ -473,88 +401,6 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                     </div>
                   </div>
                 ))}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ═══════════ USE IT UP TAB ═══════════ */}
-        {tab === 'expiry' && (
-          <>
-            {!expiringItems.length ? (
-              <div className="text-center py-16">
-                <p className="text-3xl mb-2">🎉</p>
-                <p className="text-warm-gray">Nothing expiring soon!</p>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Expiring strip */}
-                <div>
-                  <h3 className="text-sm font-semibold text-charcoal mb-2">⚠️ Expiring Ingredients ({expiringItems.length})</h3>
-                  <div className="flex gap-2.5 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
-                    {expiringItems.map(ig => {
-                      const sp = ig._spoilage;
-                      const isExpired = sp?.status === 'Expired';
-                      return (
-                        <div key={ig.id} className={`shrink-0 w-28 p-3 rounded-xl border text-center ${
-                          isExpired ? 'bg-tomato/5 border-tomato/30' : 'bg-amber-50 border-amber-300/50'
-                        }`}>
-                          <span className="text-xl">{getIngredientEmoji(ig)}</span>
-                          <p className="text-xs font-semibold mt-1.5 truncate">{ig.name}</p>
-                          <p className={`text-[10px] font-bold mt-1 ${isExpired ? 'text-tomato' : 'text-amber-600'}`}>
-                            {isExpired ? `Expired ${Math.abs(sp.daysRemaining)}d ago` : `${sp.daysRemaining}d left`}
-                          </p>
-                          <p className="text-[10px] text-warm-gray mt-0.5">{ig.stock_qty} {ig.unit}</p>
-                          <button
-                            onClick={() => setConfirming(ig)}
-                            className="mt-2 w-full text-[10px] font-semibold px-2 py-1 rounded-md bg-white/70 hover:bg-white text-charcoal border border-charcoal/10"
-                          >✓ Used Up</button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Recipe suggestions */}
-                {expiryRecipes.length > 0 && (
-                  <div>
-                    <h3 className="text-sm font-semibold text-charcoal mb-2">🍳 Cook These to Avoid Waste</h3>
-                    <div className="space-y-2.5">
-                      {expiryRecipes.map(d => (
-                        <div key={d.id} style={priorityCardStyle(d.priority)} className="rounded-xl border border-l-0 p-4">
-                          <div className="flex items-start gap-3">
-                            <div className="flex-1 min-w-0">
-                              <h4 className="font-semibold text-sm truncate">{d.name}</h4>
-                              <div className="flex gap-1.5 mt-1.5 flex-wrap">
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{d.status}</span>
-                                {d.country && <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-warm-gray">{d.country}</span>}
-                              </div>
-                              <div className="flex flex-wrap gap-1 mt-2">
-                                {d.expiringNames.map((n, j) => (
-                                  <span key={j} className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">⏰ {n}</span>
-                                ))}
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <div className={`text-xs px-3 py-1.5 rounded-full font-semibold ${
-                                d.canCook ? 'bg-sage/10 text-sage' : 'bg-tomato/10 text-tomato'
-                              }`}>
-                                {d.canCook ? '✓ Ready' : `Need ${d.totalIngs - d.expiringCount} more`}
-                              </div>
-                              <p className="text-[10px] text-warm-gray mt-1.5">Uses {d.expiringCount}/{d.totalIngs} expiring</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {!expiryRecipes.length && (
-                  <div className="bg-amber-50 rounded-xl border border-amber-200 p-4">
-                    <p className="text-sm text-amber-800">No recipes use these expiring ingredients. Add dishes that use them!</p>
-                  </div>
-                )}
               </div>
             )}
           </>
@@ -660,22 +506,6 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
         )}
       </main>
 
-      {/* ▶ Phase C2: confirmation popup + 5s inline undo toast */}
-      {confirming && (
-        <UsedUpPopup
-          ingredient={confirming}
-          onConfirm={handleConfirmUsedUp}
-          onCancel={() => setConfirming(null)}
-        />
-      )}
-      {undoState && (
-        <UndoToast
-          key={undoState.logId}
-          message={`${undoState.ingredient.name} marked as ${undoState.reason === 'used' ? 'used up' : 'wasted'}`}
-          onUndo={handleUndo}
-          onDismiss={() => setUndoState(null)}
-        />
-      )}
     </div>
   );
 }
