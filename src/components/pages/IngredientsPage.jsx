@@ -265,7 +265,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                                   onBlur={() => setOpenDaysPickerId(null)}
                                   className="text-xs px-1.5 py-1.5 rounded-lg border bg-white"
                                 >
-                                  {REMINDER_OPTIONS.map(d => <option key={d} value={d}>every {d}d</option>)}
+                                  {[...new Set([...REMINDER_OPTIONS, i.restock_reminder_days || DEFAULT_REMINDER_DAYS])].sort((a, b) => a - b).map(d => <option key={d} value={d}>every {d}d</option>)}
                                 </select>
                               )}
                               {i.has_reminder && openDaysPickerId !== i.id && (

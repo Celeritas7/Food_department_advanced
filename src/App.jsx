@@ -9,6 +9,7 @@ import { computeSpoilage } from './engines/spoilage.js';
 import { checkDishAvailability, checkIntermediateAvailability } from './engines/availability.js';
 import { aggregateRequirements } from './engines/quantity.js';
 import { computePriorityPropagation } from './engines/priorityPropagation.js';
+import { reminderDueDate, reminderAfterBuy } from './engines/reminders.js';
 import { computeDynamicPriority } from './engines/dynamicPriority.js';
 import { runAtomicPrepare, runAtomicBuy, runAtomicStoreInFridge, runAtomicMarkEaten } from './engines/storageAtomicity.js';
 import { migratePage, MORE_PAGES, getUseSoonItems } from './engines/today.js';
@@ -289,21 +290,19 @@ export default function App() {
     const { id } = opened.data;
     return lock.run(`buy:${id}`, async () => {
       const apply = row => patchIngredients(prev => prev.map(i => i.id === id ? row : i));
+      let bought;
       try {
-        const { updatedIngredient } = await runAtomicBuy(supabase, id, qty, purchasedAt);
-        apply(updatedIngredient);
+        bought = (await runAtomicBuy(supabase, id, qty, purchasedAt)).updatedIngredient;
+        apply(bought);
       } catch (err) { return notify(err.message); }
-      // Optional: a "Remind me in N days" entry on the Buy dialog sets the
-      // reminder's next due date relative to this purchase. Blank → untouched.
+      // "Remind me in N days" on the Buy dialog sets the reminder; blank restarts
+      // the one the item has (see reminderAfterBuy).
       // The stock is already saved here, so a failure must not invite a second Buy.
       let reminderError = null;
-      if (remindInDays > 0) {
-        try {
-          const due = new Date();
-          due.setDate(due.getDate() + remindInDays);
-          const nextDue = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
-          apply(await db.updateIngredient(id, { hasReminder: true, reminderNextDue: nextDue }));
-        } catch (err) { reminderError = err; }
+      const reminder = reminderAfterBuy(bought, remindInDays);
+      if (reminder) {
+        try { apply(await db.updateIngredient(id, reminder)); }
+        catch (err) { reminderError = err; }
       }
       closeModal(opened);
       if (reminderError) notify('Stock updated, but the reminder was not saved: ' + reminderError.message);
@@ -314,14 +313,14 @@ export default function App() {
   const handleToggleReminder = async (ing, hasReminder) => {
     try {
       const days = hasReminder ? (ing.restock_reminder_days || 7) : undefined;
-      const updated = await db.updateIngredientReminder(ing.id, hasReminder, days);
+      const updated = await db.updateIngredientReminder(ing.id, hasReminder, days, hasReminder ? reminderDueDate(days) : undefined);
       patchIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleChangeReminderDays = async (ing, days) => {
     try {
-      const updated = await db.updateIngredientReminder(ing.id, true, days);
+      const updated = await db.updateIngredientReminder(ing.id, true, days, reminderDueDate(days));
       patchIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
     } catch (err) { notify('Failed: ' + err.message); }
   };

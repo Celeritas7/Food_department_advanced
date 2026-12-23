@@ -6,10 +6,10 @@ Each phase below was checked against the code on 2026-12-23.
 |---|---|
 | A — UI polish | ✅ Built |
 | A polish — simpler dish cards | ✅ Built |
-| B — Reminders + Buy dialog | ✅ Built, 2 small gaps (see below) |
+| B — Reminders + Buy dialog | ✅ Built |
 | C — Revert, Used up, Stock toggle | ✅ Built |
 | D — Automatic priority | ✅ Built |
-| 1 — Quick fixes | 🔧 In review |
+| 1 — Quick fixes | ✅ Merged (PR #31) |
 | 2 — Real data check | ⏳ Next, waits for go-ahead |
 | 3 — Fill the gaps in the data | ⏳ Pending |
 | 4 — Bigger changes | ⏳ Pending, plan needs approval first |
@@ -58,16 +58,19 @@ What is missing is now one tap away: the Cook button reads "Need N more" and ope
 
 ---
 
-## Phase B — Reminder rework + Buy dialog ✅ BUILT (2 small gaps)
+## Phase B — Reminder rework + Buy dialog ✅ BUILT
 
 - **B1 Schema** ✅ — `reminder_next_due` column, `supabase/011_reminder_rework.sql`. Live.
 - **B2 Buy dialog** ✅ — "Remind me in … days" and quick-pick amounts for g / ml / piece / pack, with the suggested amount highlighted (`BuyDialog.jsx`).
 - **B3 Shop** ✅ — "🔔 Reminders Due" at the top of Groceries, most overdue first, with a Buy button (`ShopPage.jsx`).
 - **B4 Ingredients page** ✅ — the "My Reminders" block is gone. Each ingredient has its own "Remind me" button.
 
-**Gaps found (not fixed yet, need a decision):**
-1. "Remind me" on the Ingredients page saves the interval but no due date, so that reminder never shows in Shop. On 2026-12-23, 2 of the 6 active reminders had no due date.
-2. Buying with "Remind me in" left blank keeps the old due date, so an overdue reminder stays in Shop after the purchase. B2 asked for "blank = untouched", but the ship criterion said "next Buy resets".
+**How due dates work** (`src/engines/reminders.js`):
+- "Remind me" on the Ingredients page, or picking another number of days there, makes it due that many days from today.
+- Buying with "Remind me in" filled in does the same and remembers the number of days.
+- Buying with it left blank restarts an active reminder from the purchase date with the same number of days. Without a number of days, the old due date is cleared.
+
+Reminders switched on from the Ingredients page before this was fixed may have no due date; switch them off and on again.
 
 ---
 
@@ -90,7 +93,7 @@ What is missing is now one tap away: the Cook button reads "Need N more" and ope
 
 Work on one phase at a time: stop and report after each, and start the next only when told to.
 
-## Phase 1 — Quick fixes 🔧 IN REVIEW
+## Phase 1 — Quick fixes ✅ MERGED
 
 - Dishes stored as "Not Planned" (5 on 2026-12-23) are read as "Not planned", which fixes their place in the All tab and in Manage, and Manage's count. Stored data is not changed.
 - This file brought up to date.
