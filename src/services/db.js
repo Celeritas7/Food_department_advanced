@@ -236,6 +236,24 @@ export async function undoEaten(historyId) {
   return data;
 }
 
+// fd_mark_eaten clears the exact amounts used in the last cook, and
+// fd_undo_eaten cannot bring them back, so a later "restore stock" would fall
+// back to the recipe's amounts. Writes back the amounts read before the dish
+// was marked eaten. The stored date ties them to that cook: a dish cooked
+// again since (e.g. on another device) does not match and is left alone.
+// Returns whether they were written.
+export async function restoreCookedAmounts(dish) {
+  const { data, error } = await supabase
+    .from('food_department_dishes')
+    .update({ last_cook_deductions: dish.last_cook_deductions })
+    .eq('id', dish.id)
+    .eq('status', 'In Fridge')
+    .eq('stored_at', dish.stored_at)
+    .select('id');
+  if (error) throw error;
+  return data.length > 0;
+}
+
 // ─── INTERMEDIATES ───────────────────────────────────────
 
 export async function fetchIntermediates() {

@@ -553,9 +553,15 @@ export default function App() {
       try {
         await db.undoEaten(historyId);
         patchDish(dish.id, { status: 'In Fridge', stored_at: dish.stored_at });
-        notify(`${dish.name} is back in the fridge`, 'success');
-        await refreshDishes();
-      } catch (err) { notify('Undo failed: ' + err.message); }
+      } catch (err) { return notify('Undo failed: ' + err.message); }
+      // The undo itself is saved by now, so a failure here is only a warning.
+      let amountsKept = true;
+      if (dish.last_cook_deductions) {
+        try { amountsKept = await db.restoreCookedAmounts(dish); } catch { amountsKept = false; }
+      }
+      if (amountsKept) notify(`${dish.name} is back in the fridge`, 'success');
+      else notify(`${dish.name} is back in the fridge, but restoring its stock later will use the recipe's amounts`, 'warn');
+      await refreshDishes();
     });
   };
 
