@@ -188,7 +188,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
               </span>
             </div>
           )}
-          <div className={`flex flex-wrap ${isGrid ? 'gap-1 mt-1' : 'gap-1.5 mt-1.5'}`}>
+          <div className={`flex flex-wrap items-center ${isGrid ? 'gap-1 mt-1' : 'gap-1.5 mt-1.5'}`}>
             {/* Status badge (clickable dropdown) — hidden on tabs where the tab itself signals status */}
             {showStatusChip && showStatusDropdown && !isCooked && !isInFridge ? (
               <div className="relative" ref={dropOpen ? dropRef : null}>

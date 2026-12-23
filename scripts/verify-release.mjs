@@ -2,7 +2,7 @@
 import {spawnSync} from 'node:child_process';
 const commands=[
  ['Unit tests',['--experimental-vm-modules','node_modules/jest/bin/jest.js','--runInBand']],
- ...['scaling-ui','identity-ui','supplies-ui','fermentation-ui','today-ui','pantry-db','fermentation-db','pages-build'].map(name=>[name,[`scripts/test-${name}.mjs`]]),
+ ...['scaling-ui','identity-ui','supplies-ui','fermentation-ui','today-ui','delete-undo-ui','pantry-db','fermentation-db','pages-build'].map(name=>[name,[`scripts/test-${name}.mjs`]]),
  ['Production build',['node_modules/vite/bin/vite.js','build']],
  ['Pages output',['scripts/check-pages-build.mjs']],
 ];
