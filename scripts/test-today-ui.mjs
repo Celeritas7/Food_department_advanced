@@ -157,6 +157,20 @@ try {
   assert.ok(button('⏸️ Unplan'), 'Undo brings the dish back');
   act(() => tree.unmount());
 
+  // ─── A dish that cannot be cooked says what is missing ───
+  const cooked = [];
+  const short = { id: 'palak', name: 'Palak paneer', status: 'In Progress', priority: 3, _availability: { canCook: false, completeness: 0,
+    missingIngredients: [{ name: 'Spinach', required: 200, available: 50, unit: 'g' }, { name: 'Paneer', required: 100, available: 0, unit: 'g' }], missingIntermediates: [] } };
+  store.set('fd_dishTab', 'progress');
+  render(React.createElement(DishesPage, { ...dishProps, dishes: [short], onCook: d => cooked.push(d.id) }));
+  assert.ok(!button('Need 2 more').props.disabled, 'greyed Cook button stays tappable');
+  await click('Need 2 more');
+  assert.ok(text().includes('Spinach: need 200 g, have 50 g') && text().includes('Paneer: none in stock'));
+  assert.deepEqual(cooked, [], 'nothing is cooked');
+  await click('Close');
+  assert.ok(!text().includes('Paneer: none in stock'));
+  act(() => tree.unmount());
+
   // ─── Saving buttons are disabled ───
   const { BusyContext } = await server.ssrLoadModule('/src/components/ui/Busy.jsx');
   const BuyDialog = await load('/src/components/forms/BuyDialog.jsx');
@@ -166,6 +180,6 @@ try {
   act(() => tree.unmount());
   tree = null;
 
-  console.log('Today layout checks passed: Today sections, actions, undo and empty states; More rows; Shop without the expiry tab and In Stock link; 4 Dishes tabs, Planned/Cooked chips and saved-tab migration; Unplan with Undo and the busy Buy button.');
+  console.log('Today layout checks passed: Today sections, actions, undo and empty states; More rows; Shop without the expiry tab and In Stock link; 4 Dishes tabs, Planned/Cooked chips and saved-tab migration; Unplan with Undo, the Need N more sheet and the busy Buy button.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }

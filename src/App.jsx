@@ -14,6 +14,8 @@ import { runAtomicPrepare, runAtomicBuy, runAtomicStoreInFridge, runAtomicMarkEa
 import { migratePage, MORE_PAGES, getUseSoonItems } from './engines/today.js';
 import { createActionLock } from './engines/actionLock.js';
 import { createTableRefresher } from './engines/tableRefresh.js';
+import { createPendingDeletes } from './engines/pendingDeletes.js';
+import UndoToast from './components/ui/UndoToast';
 import { BusyContext } from './components/ui/Busy.jsx';
 
 // UI Components
@@ -43,6 +45,9 @@ const CategoryManagerPage = lazy(() => import('./components/pages/CategoryManage
 const DishManagerPanel = lazy(() => import('./components/pages/DishManagerPanel'));
 const DishForm = lazy(() => import('./components/forms/DishForm'));
 const CookDialog = lazy(() => import('./components/forms/CookDialog'));
+
+// The delete manager owns the 5 s timer; the toast only goes away with it.
+const noop = () => {};
 
 const PageLoading = () => (
   <div className="min-h-[40vh] flex items-center justify-center text-sm text-warm-gray">Loading…</div>
@@ -81,13 +86,47 @@ export default function App() {
   };
 
   // Raw data from Supabase
-  const [ingredients, setIngredients] = useState([]);
-  const [intermediates, setIntermediates] = useState([]);
-  const [dishes, setDishes] = useState([]);
-  const [dishIngs, setDishIngs] = useState([]);
-  const [dishInts, setDishInts] = useState([]);
-  const [intIngs, setIntIngs] = useState([]);
-  const [generalShoppingItems, setGeneralShoppingItems] = useState([]);
+  const [allIngredients, setIngredients] = useState([]);
+  const [allIntermediates, setIntermediates] = useState([]);
+  const [allDishes, setDishes] = useState([]);
+  const [allDishIngs, setDishIngs] = useState([]);
+  const [allDishInts, setDishInts] = useState([]);
+  const [allIntIngs, setIntIngs] = useState([]);
+  const [allGeneralItems, setGeneralShoppingItems] = useState([]);
+
+  // Deletes waiting out their Undo window. Everything below reads the lists
+  // without them, so a refresh cannot bring a hidden item back.
+  const [deletes, setDeletes] = useState({ hidden: [], toast: null });
+  const [pending] = useState(() => createPendingDeletes({ onChange: setDeletes }));
+  const visible = useMemo(() => {
+    const ids = kind => new Set(deletes.hidden.filter(h => h.kind === kind).flatMap(h => h.ids));
+    const gone = { dish: ids('dish'), ingredient: ids('ingredient'), intermediate: ids('intermediate'), general: ids('general') };
+    const without = (rows, ...rules) => rules.every(([, set]) => !set.size) ? rows
+      : rows.filter(r => rules.every(([column, set]) => !set.has(r[column])));
+    return {
+      ingredients: without(allIngredients, ['id', gone.ingredient]),
+      intermediates: without(allIntermediates, ['id', gone.intermediate]),
+      dishes: without(allDishes, ['id', gone.dish]),
+      dishIngs: without(allDishIngs, ['dish_id', gone.dish], ['ingredient_id', gone.ingredient]),
+      dishInts: without(allDishInts, ['dish_id', gone.dish], ['intermediate_id', gone.intermediate]),
+      intIngs: without(allIntIngs, ['intermediate_id', gone.intermediate], ['ingredient_id', gone.ingredient]),
+      general: without(allGeneralItems, ['id', gone.general]),
+    };
+  }, [deletes.hidden, allIngredients, allIntermediates, allDishes, allDishIngs, allDishInts, allIntIngs, allGeneralItems]);
+  const { ingredients, intermediates, dishes, dishIngs, dishInts, intIngs } = visible;
+  const generalShoppingItems = visible.general;
+
+  // Leaving or hiding the page ends the Undo window.
+  useEffect(() => {
+    const flush = () => { pending.flush(); };
+    const onHidden = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [pending]);
 
   const notify = useCallback((msg, type = 'error') => setToast({ msg, type, key: Date.now() }), []);
 
@@ -113,10 +152,11 @@ export default function App() {
       patchDishes: patch('dishes', setDishes),
       patchDishIngs: patch('dishIngs', setDishIngs),
       patchDishInts: patch('dishInts', setDishInts),
+      patchIntIngs: patch('intIngs', setIntIngs),
       patchGeneral: patch('general', setGeneralShoppingItems),
     };
   });
-  const { refresher, patchIngredients, patchIntermediates, patchDishes, patchDishIngs, patchDishInts, patchGeneral } = data;
+  const { refresher, patchIngredients, patchIntermediates, patchDishes, patchDishIngs, patchDishInts, patchIntIngs, patchGeneral } = data;
   const patchDish = (id, changes) => patchDishes(prev => prev.map(d => d.id === id ? { ...d, ...changes } : d));
 
   // Used after a save: the save already succeeded, so a failed re-read is
@@ -291,16 +331,29 @@ export default function App() {
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
-  const handleDeleteIngredient = async (ing) => {
-    if (!confirm(`Delete ${ing.name}?`)) return;
-    await lock.run(`delete-ing:${ing.id}`, async () => {
+  // ─── Delete with Undo ────────────────────────────────
+  // The row leaves the screen at once; `remove` runs when the Undo window ends.
+  // `forget` drops it (and rows the database cascades) from local state.
+  const deleteLater = ({ kind, id, label, lockKey, remove, forget }) => pending.schedule({
+    key: `${kind}:${id}`, kind, ids: [id], label,
+    commit: () => lock.run(lockKey, async () => {
       try {
-        await db.deleteIngredient(ing.id);
-        patchIngredients(prev => prev.filter(i => i.id !== ing.id));
-        notify(`Deleted ${ing.name}`, 'warn');
-      } catch (err) { notify('Failed: ' + err.message); }
-    });
-  };
+        await remove();
+        forget();
+      } catch (err) { notify('Delete failed: ' + err.message); }
+    }),
+  });
+  const without = (column, id) => rows => rows.filter(r => r[column] !== id);
+
+  const handleDeleteIngredient = (ing) => deleteLater({
+    kind: 'ingredient', id: ing.id, label: `${ing.name} deleted`, lockKey: `delete-ing:${ing.id}`,
+    remove: () => db.deleteIngredient(ing.id),
+    forget: () => {
+      patchIngredients(without('id', ing.id));
+      patchDishIngs(without('ingredient_id', ing.id));
+      patchIntIngs(without('ingredient_id', ing.id));
+    },
+  });
 
   // ─── Actions: Used Up (Phase C2) ─────────────────────
   // Zeroes an expiring ingredient's stock and logs the reason. Returns the
@@ -345,6 +398,7 @@ export default function App() {
     const { id } = opened.data;
     return lock.run(`int:${id}`, async () => {
       try {
+        await pending.flush();
         const updated = await db.updateIntermediate(id, data);
         patchIntermediates(prev => prev.map(t => t.id === id ? updated : t));
         closeModal(opened);
@@ -360,6 +414,7 @@ export default function App() {
     const inter = opened.data;
     return lock.run(`prep:${inter.id}`, async () => {
       try {
+        await pending.flush();
         await runAtomicPrepare(supabase, inter.id, units);
         closeModal(opened);
         notify(`Prepared ${units} ${inter.unit} of ${inter.name}`, 'success');
@@ -368,17 +423,15 @@ export default function App() {
     });
   };
 
-  const handleDeleteIntermediate = async (inter) => {
-    if (!confirm(`Delete ${inter.name}?`)) return;
-    await lock.run(`delete-int:${inter.id}`, async () => {
-      try {
-        await db.deleteIntermediate(inter.id);
-        patchIntermediates(prev => prev.filter(t => t.id !== inter.id));
-        notify(`Deleted ${inter.name}`, 'warn');
-        await refresh('intermediates', 'intIngs', 'dishInts');
-      } catch (err) { notify('Failed: ' + err.message); }
-    });
-  };
+  const handleDeleteIntermediate = (inter) => deleteLater({
+    kind: 'intermediate', id: inter.id, label: `${inter.name} deleted`, lockKey: `delete-int:${inter.id}`,
+    remove: () => db.deleteIntermediate(inter.id),
+    forget: () => {
+      patchIntermediates(without('id', inter.id));
+      patchIntIngs(without('intermediate_id', inter.id));
+      patchDishInts(without('intermediate_id', inter.id));
+    },
+  });
 
   // ─── Actions: Dishes ─────────────────────────────────
   const handleAddDish = (data) => lock.run('save-dish:new', async () => {
@@ -400,6 +453,7 @@ export default function App() {
     return lock.run(`save-dish:${id}`, async () => {
       const linksChanged = data.recipeIngredients !== undefined || data.recipeIntermediates !== undefined;
       try {
+        if (linksChanged) await pending.flush();
         const updated = await db.updateDish(id, data);
         patchDish(id, updated);
         // Show the new links at once; the re-read below is authoritative.
@@ -436,6 +490,7 @@ export default function App() {
     if (!dish) return;
     return lock.run(`cook:${dish.id}`, async () => {
       try {
+        await pending.flush();
         await db.cookDishWithOverrides(dish.id, ingredientOverrides, intermediateOverrides);
         patchDish(dish.id, { status: 'Cooked' });
         closeModal(opened);
@@ -507,22 +562,16 @@ export default function App() {
     }
   });
 
-  // Throws after reporting so the confirm dialog can re-enable its button.
   const handleDeleteDish = (dish) => {
-    const opened = modal;
-    return lock.run(`delete-dish:${dish.id}`, async () => {
-      try {
-        await db.deleteDish(dish.id);
-      } catch (err) {
-        notify('Failed: ' + err.message);
-        throw err;
-      }
-      const others = prev => prev.filter(r => r.dish_id !== dish.id);
-      patchDishes(prev => prev.filter(d => d.id !== dish.id));
-      patchDishIngs(others);
-      patchDishInts(others);
-      closeModal(opened);
-      notify(`Deleted ${dish.name}`, 'warn');
+    setModal({});
+    deleteLater({
+      kind: 'dish', id: dish.id, label: `${dish.name} deleted`, lockKey: `delete-dish:${dish.id}`,
+      remove: () => db.deleteDish(dish.id),
+      forget: () => {
+        patchDishes(without('id', dish.id));
+        patchDishIngs(without('dish_id', dish.id));
+        patchDishInts(without('dish_id', dish.id));
+      },
     });
   };
 
@@ -537,6 +586,7 @@ export default function App() {
 
   // ─── Actions: Link dish ingredients from recipe AI import ─── ▶ NEW
   const handleLinkIngredients = async (dishId, links) => {
+    await pending.flush();
     await db.linkDishIngredientsFromRecipe(dishId, links);
     await refresh('dishIngs'); // so availability % updates
   };
@@ -558,11 +608,19 @@ export default function App() {
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
-  const handleDeleteGeneralItem = async (id) => {
-    try {
-      await db.deleteGeneralShoppingItem(id);
-      patchGeneral(prev => prev.filter(it => it.id !== id));
-    } catch (err) { notify('Failed: ' + err.message); }
+  // One entry for the whole batch, so "Clear checked" can be undone in one tap.
+  const handleDeleteGeneralItems = (ids) => {
+    if (!ids.length) return;
+    const name = ids.length === 1 ? allGeneralItems.find(it => it.id === ids[0])?.name || 'Item' : `${ids.length} items`;
+    pending.schedule({
+      key: `general:${ids.join(',')}`, kind: 'general', ids, label: `${name} deleted`,
+      commit: () => Promise.all(ids.map(id => lock.run(`delete-gen:${id}`, async () => {
+        try {
+          await db.deleteGeneralShoppingItem(id);
+          patchGeneral(without('id', id));
+        } catch (err) { notify('Delete failed: ' + err.message); }
+      }))),
+    });
   };
 
   // ─── Actions: Categories ───────────────────────────────
@@ -649,6 +707,11 @@ export default function App() {
     };
   };
 
+  const undoDeleteToast = deletes.toast && (
+    <UndoToast key={deletes.toast.key} dock="app" message={deletes.toast.label}
+      onUndo={() => pending.undo(deletes.toast.key)} onDismiss={noop} />
+  );
+
   // ─── Loading State ───────────────────────────────────
   if (loading) {
     return (
@@ -666,6 +729,7 @@ export default function App() {
     return (
       <div>
         {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
+        {undoDeleteToast}
         <Suspense fallback={<PageLoading />}>
         <RecipePage
           dish={recipeDish}
@@ -743,6 +807,7 @@ export default function App() {
     <BusyContext.Provider value={isBusy}>
     <div>
       {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
+      {undoDeleteToast}
 
       {/* Pages */}
       {page === 'today' && (
@@ -819,7 +884,7 @@ export default function App() {
           generalShoppingItems={generalShoppingItems}
           onAddGeneral={handleAddGeneralItem}
           onToggleGeneral={handleToggleGeneralItem}
-          onDeleteGeneral={handleDeleteGeneralItem}
+          onDeleteGeneral={handleDeleteGeneralItems}
         />
       )}
       {page === 'data' && (
@@ -852,8 +917,8 @@ export default function App() {
       )}
       {page === 'fermentation' && <main className="max-w-3xl mx-auto p-4 pb-24 space-y-4"><button className="underline" onClick={() => setPage('more')}>← More</button><Suspense fallback={<p>Loading…</p>}><FermentationTracker initiallyOpen /></Suspense></main>}
       {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t z-20">
-        <div className="max-w-4xl mx-auto flex justify-around">
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t z-20" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="max-w-4xl mx-auto flex justify-around gap-2">
           {[
             { key: 'today', icon: TodayIcon, label: 'Today', color: 'terracotta', badge: urgentCount, badgeLabel: 'to use soon' },
             { key: 'dish', icon: DishIcon, label: 'Dishes', color: 'terracotta' },

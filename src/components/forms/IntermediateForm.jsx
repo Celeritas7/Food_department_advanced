@@ -86,7 +86,7 @@ export default function IntermediateForm({ initial, ingredients, onSave, onCance
         </div>
 
         {!inputs.length && <p className="text-sm text-amber-600">⚠ No inputs linked</p>}
-        <div className="flex gap-3 pt-4 border-t">
+        <div className="sheet-actions">
           <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
           <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-purple text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
         </div>

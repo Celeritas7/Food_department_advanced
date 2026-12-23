@@ -8,7 +8,7 @@ export default function Toast({ message, type = 'error', onDone }) {
 
   const bg = { error: 'bg-tomato', success: 'bg-sage', warn: 'bg-amber-500' }[type] || 'bg-charcoal';
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] fade">
+    <div data-toast="note" className="toast-dock fade pointer-events-none">
       <div className={`${bg} text-white px-5 py-3 rounded-xl shadow-lg text-sm font-medium max-w-sm text-center`}>{message}</div>
     </div>
   );

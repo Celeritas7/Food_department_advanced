@@ -5,7 +5,6 @@ import { stockStatus, stockLabel } from '../../engines/pantry.js';
  * Only one filter group expands at a time to save screen space
  */
 import { useState, useMemo } from 'react';
-import { useBusy } from '../ui/Busy.jsx';
 import { PkgIcon, PlusIcon, EditIcon, DelIcon } from '../ui/Icons';
 import { SpoilageBadge, InheritedPriorityBadge } from '../ui/Badges';
 import { getCatEmoji, getIngredientEmoji } from '../../config/emoji.js';
@@ -23,7 +22,6 @@ function needsBuy(i) {
 }
 
 export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onDelete, onToggleReminder, onChangeReminderDays }) {
-  const isBusy = useBusy();
   const [activeFilterType, setActiveFilterType] = useState(null);
   const [catFilter, setCatFilter] = useState([]);
   const [stockFilter, setStockFilter] = useState([]);
@@ -134,11 +132,11 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
             >
               {f.label}
               {f.count > 0 && (
-                <span className={`text-[10px] px-1.5 rounded-full ${
+                <span className={`text-xs px-1.5 rounded-full ${
                   activeFilterType === f.key ? 'bg-white/30 text-white' : 'bg-terracotta text-white'
                 }`}>{f.count}</span>
               )}
-              <span className={`text-[8px] opacity-60 transition-transform ${activeFilterType === f.key ? 'rotate-180' : ''}`}>▼</span>
+              <span className={`text-xs opacity-60 transition-transform ${activeFilterType === f.key ? 'rotate-180' : ''}`}>▼</span>
             </button>
           ))}
           {anyActive > 0 && (
@@ -151,7 +149,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
 
         {/* Expanded filter chips — only one group at a time */}
         {activeFilterType === 'cat' && (
-          <div className="flex gap-1.5 flex-wrap pb-3">
+          <div className="flex gap-2 flex-wrap pb-3">
             {catOptions.map(c => (
               <button key={c} onClick={() => toggle(catFilter, setCatFilter, c)}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
@@ -164,7 +162,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
           </div>
         )}
         {activeFilterType === 'stock' && (
-          <div className="flex gap-1.5 pb-3">
+          <div className="flex gap-2 pb-3">
             {[{ v: 'in', l: '✅ In Stock' }, { v: 'out', l: '❌ Out of Stock' }].map(o => (
               <button key={o.v} onClick={() => toggle(stockFilter, setStockFilter, o.v)}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
@@ -177,7 +175,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
           </div>
         )}
         {activeFilterType === 'fresh' && (
-          <div className="flex gap-1.5 pb-3">
+          <div className="flex gap-2 pb-3">
             {[{ v: 'Fresh', l: '🟢 Fresh' }, { v: 'NearExpiry', l: '🟡 Expiring' }, { v: 'Expired', l: '🔴 Expired' }].map(o => (
               <button key={o.v} onClick={() => toggle(spoilFilter, setSpoilFilter, o.v)}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${
@@ -207,7 +205,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                     const open = expandedId === i.id;
                     const out = stockStatus(i) !== 'known' || !(i.stock_qty > 0);
                     return (
-                      <div key={i.id} className="fade">
+                      <div key={i.id} className="fade py-1">
                         {/* Compact row — tap to show actions */}
                         <div
                           role="button"
@@ -233,7 +231,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                           {needsBuy(i) && (
                             <button
                               onClick={e => { e.stopPropagation(); onBuy(i); }}
-                              className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-terracotta text-white"
+                              className="shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold bg-terracotta text-white"
                             >Buy</button>
                           )}
                           <span className={`shrink-0 text-warm-gray text-xs transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
@@ -241,7 +239,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
 
                         {/* Actions — only for the open row */}
                         {open && (
-                          <div className="px-3 pb-3 pt-1 bg-cream/60 flex flex-wrap items-center gap-2">
+                          <div className="px-3 pb-3 pt-2 bg-cream/60 flex flex-wrap items-center gap-2">
                             <span className="text-xs text-warm-gray mr-auto">
                               {i.shelf_life_days != null ? `Keeps ${i.shelf_life_days} days` : 'No shelf life set'}
                             </span>
@@ -256,7 +254,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                                     setOpenDaysPickerId(i.id);
                                   }
                                 }}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white ${i.has_reminder ? 'text-terracotta border-terracotta/40' : 'text-charcoal'}`}
+                                className={`px-2.5 py-1.5 rounded-lg text-sm font-medium border bg-white ${i.has_reminder ? 'text-terracotta border-terracotta/40' : 'text-charcoal'}`}
                               >🔔 {i.has_reminder ? 'Reminder on' : 'Remind me'}</button>
                               {i.has_reminder && openDaysPickerId === i.id && (
                                 <select
@@ -278,10 +276,10 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                               )}
                             </div>
                             {!needsBuy(i) && (
-                              <button onClick={() => onBuy(i)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-terracotta">Buy</button>
+                              <button onClick={() => onBuy(i)} className="px-2.5 py-1.5 rounded-lg text-sm font-medium border bg-white text-terracotta">Buy</button>
                             )}
-                            <button onClick={() => onEdit(i)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-charcoal"><EditIcon /> Edit</button>
-                            <button onClick={() => onDelete(i)} disabled={isBusy(`delete-ing:${i.id}`)} className="disabled:opacity-60 flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-tomato"><DelIcon /> {isBusy(`delete-ing:${i.id}`) ? 'Saving…' : 'Delete'}</button>
+                            <button onClick={() => onEdit(i)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-medium border bg-white text-charcoal"><EditIcon /> Edit</button>
+                            <button onClick={() => onDelete(i)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-medium border bg-white text-tomato"><DelIcon /> Delete</button>
                           </div>
                         )}
                       </div>

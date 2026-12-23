@@ -118,9 +118,9 @@ export default function CookDialog({ dish, recipeIngs, recipeInts, ingredients, 
   if (!dish) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="sheet-wrap">
       <div className="absolute inset-0 bg-charcoal/50" onClick={onCancel} />
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-lg fade max-h-[90vh] flex flex-col">
+      <div className="sheet-panel relative sm:max-w-md bg-white shadow-lg fade flex flex-col">
         <div className="px-5 py-4 border-b flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
           <h2 className="font-semibold text-base text-charcoal">Cook: {dish.name}</h2>
           <button
@@ -172,17 +172,17 @@ export default function CookDialog({ dish, recipeIngs, recipeInts, ingredients, 
                       <button
                         type="button"
                         disabled={r.unknown} onClick={() => setRow(r, String(r.stock))}
-                        className="ml-auto text-[11px] font-semibold text-terracotta hover:underline"
+                        className="ml-auto text-xs font-semibold text-terracotta hover:underline"
                       >Use all</button>
                     </div>
-                    {r.recipeLabel && <p className="text-[11px] mt-1 text-warm-gray">Recipe: {r.recipeLabel}{r.recipeQty == null ? ` · No confirmed conversion. Enter the amount actually used in ${r.unit}.` : ''}</p>}
-                    <p className={`text-[11px] mt-1.5 ${overStock ? 'text-amber-700' : 'text-warm-gray'}`}>
+                    {r.recipeLabel && <p className="text-xs mt-1 text-warm-gray">Recipe: {r.recipeLabel}{r.recipeQty == null ? ` · No confirmed conversion. Enter the amount actually used in ${r.unit}.` : ''}</p>}
+                    <p className={`text-xs mt-1.5 ${overStock ? 'text-amber-700' : 'text-warm-gray'}`}>
                       {r.unknown ? 'Pantry quantity unknown' : overStock
                         ? `Only ${r.stock} ${r.unit} available`
                         : `You have ${r.stock} ${r.unit} in stock`}
                     </p>
                     {err && (
-                      <p className="text-[11px] mt-1 text-tomato font-semibold">{err}</p>
+                      <p className="text-xs mt-1 text-tomato font-semibold">{err}</p>
                     )}
                   </div>
                 );
@@ -191,7 +191,7 @@ export default function CookDialog({ dish, recipeIngs, recipeInts, ingredients, 
           )}
         </div>
 
-        <div className="px-5 py-4 border-t bg-white rounded-b-2xl">
+        <div className="px-5 pt-4 border-t bg-white sm:rounded-b-2xl" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           <button
             type="button"
             onClick={confirm}

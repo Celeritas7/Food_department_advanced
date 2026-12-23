@@ -7,6 +7,7 @@ import { DelIcon } from '../ui/Icons';
 import { getCatEmoji } from '../../config/emoji.js';
 import IngredientPicker from '../ui/IngredientPicker';
 import { useBusy } from '../ui/Busy.jsx';
+import Sheet from '../ui/Sheet.jsx';
 import { omitUnchangedLinks } from '../../engines/dishChanges.js';
 
 const UNIT_OPTIONS = ['g', 'ml', 'pcs', 'tbsp', 'tsp', 'cup', 'bunch', 'pack', 'pinch', 'slice', 'clove', 'stalk', 'can', 'sheet', 'optional'];
@@ -163,7 +164,6 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
   const [importText, setImportText] = useState('');
   const [importResult, setImportResult] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const fileRef = useRef(null);
   // What the form opened with. `initial` is rebuilt on every App render.
   const [opened] = useState(initial);
@@ -337,20 +337,20 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
           {importMode === 'input' && (
             <div className="mb-3 p-3 rounded-xl border-2 border-terracotta/30 bg-terracotta/5">
               <p className="text-xs font-semibold text-charcoal mb-1">Paste ingredient list or CSV</p>
-              <p className="text-[10px] text-warm-gray mb-2">Auto-detects format: bullet lists, plain text, or CSV</p>
+              <p className="text-xs text-warm-gray mb-2">Auto-detects format: bullet lists, plain text, or CSV</p>
               <div className="grid grid-cols-2 gap-2 mb-2">
                 <div className="bg-cream rounded-lg p-2">
-                  <p className="text-[10px] font-semibold text-charcoal mb-1">Free text:</p>
-                  <p className="text-[10px] font-mono text-warm-gray">2 cups basmati rice</p>
-                  <p className="text-[10px] font-mono text-warm-gray">• 150 g butter</p>
-                  <p className="text-[10px] font-mono text-warm-gray">½ tsp vanilla</p>
-                  <p className="text-[10px] font-mono text-warm-gray">4 cloves</p>
+                  <p className="text-xs font-semibold text-charcoal mb-1">Free text:</p>
+                  <p className="text-xs font-mono text-warm-gray">2 cups basmati rice</p>
+                  <p className="text-xs font-mono text-warm-gray">• 150 g butter</p>
+                  <p className="text-xs font-mono text-warm-gray">½ tsp vanilla</p>
+                  <p className="text-xs font-mono text-warm-gray">4 cloves</p>
                 </div>
                 <div className="bg-cream rounded-lg p-2">
-                  <p className="text-[10px] font-semibold text-charcoal mb-1">CSV:</p>
-                  <p className="text-[10px] font-mono text-warm-gray">name,qty,unit</p>
-                  <p className="text-[10px] font-mono text-warm-gray">Chicken,200,g</p>
-                  <p className="text-[10px] font-mono text-warm-gray">Onion,2,pcs</p>
+                  <p className="text-xs font-semibold text-charcoal mb-1">CSV:</p>
+                  <p className="text-xs font-mono text-warm-gray">name,qty,unit</p>
+                  <p className="text-xs font-mono text-warm-gray">Chicken,200,g</p>
+                  <p className="text-xs font-mono text-warm-gray">Onion,2,pcs</p>
                 </div>
               </div>
               <textarea
@@ -362,14 +362,14 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
               <div className="flex gap-2">
                 <input ref={fileRef} type="file" accept=".csv,.txt" onChange={handleFile} className="hidden" />
                 <button type="button" onClick={() => fileRef.current?.click()}
-                  className="text-xs font-medium text-terracotta border border-terracotta/40 px-3 py-1.5 rounded-lg">
+                  className="text-sm font-medium text-terracotta border border-terracotta/40 px-3 py-1.5 rounded-lg">
                   📂 File
                 </button>
                 <div className="flex-1" />
                 <button type="button" onClick={() => { setImportMode(null); setImportText(''); setImportResult(null); }}
-                  className="text-xs font-medium text-warm-gray px-3 py-1.5">Cancel</button>
+                  className="text-sm font-medium text-warm-gray px-3 py-1.5">Cancel</button>
                 <button type="button" onClick={handleParse} disabled={!importText.trim()}
-                  className={`text-xs font-medium px-4 py-1.5 rounded-lg text-white ${importText.trim() ? 'bg-terracotta' : 'bg-light-gray'}`}>
+                  className={`text-sm font-medium px-4 py-1.5 rounded-lg text-white ${importText.trim() ? 'bg-terracotta' : 'bg-light-gray'}`}>
                   Match
                 </button>
               </div>
@@ -384,7 +384,7 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
                 <p className="text-xs font-semibold text-charcoal">
                   {importResult.rows.filter(r => r.matched).length}/{importResult.rows.length} matched
                 </p>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-warm-gray">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-cream text-warm-gray">
                   {importResult.mode === 'csv' ? '📄 CSV' : '📝 Free text'}
                 </span>
               </div>
@@ -400,7 +400,7 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
                     </div>
                     {row.ambiguous && !row.matched && <p className="text-xs text-amber-700">Several pantry items share this name. Choose the correct existing item below.</p>}
                     {row.matched ? (
-                      <div className="text-[10px] text-warm-gray ml-5 mt-0.5">
+                      <div className="text-xs text-warm-gray ml-5 mt-0.5">
                         → {getCatEmoji(row.matched.category)} {row.matched.name}
                       </div>
                     ) : (
@@ -415,7 +415,7 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
                         </select>
                         {onCreateIngredient && (
                           <button type="button" disabled={row.ambiguous} title={row.ambiguous ? "Choose an existing pantry item for this ambiguous name" : "Create ingredient"} onClick={() => handleCreateAndMatch(i)}
-                            className="text-[10px] font-medium px-2 py-1 rounded-lg bg-blue-500 text-white whitespace-nowrap hover:bg-blue-600">
+                            className="text-xs font-medium px-2 py-1 rounded-lg bg-blue-500 text-white whitespace-nowrap hover:bg-blue-600">
                             + Create
                           </button>
                         )}
@@ -426,13 +426,13 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
               </div>
               <div className="flex gap-2 mt-3">
                 <button type="button" onClick={() => setImportMode('input')}
-                  className="text-xs font-medium text-warm-gray px-3 py-1.5">← Back</button>
+                  className="text-sm font-medium text-warm-gray px-3 py-1.5">← Back</button>
                 <div className="flex-1" />
                 <button type="button" onClick={() => { setImportMode(null); setImportText(''); setImportResult(null); }}
-                  className="text-xs font-medium text-warm-gray px-3 py-1.5">Cancel</button>
+                  className="text-sm font-medium text-warm-gray px-3 py-1.5">Cancel</button>
                 <button type="button" onClick={handleImportConfirm}
                   disabled={!importResult.rows.some(r => r.matched)}
-                  className={`text-xs font-medium px-4 py-1.5 rounded-lg text-white ${
+                  className={`text-sm font-medium px-4 py-1.5 rounded-lg text-white ${
                     importResult.rows.some(r => r.matched) ? 'bg-sage' : 'bg-light-gray'
                   }`}>
                   Add {importResult.rows.filter(r => r.matched).length} Ingredients
@@ -468,29 +468,33 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
                       a.splice(i, 0, moved);
                       setRecipeIngs(a);
                     }}
-                    className="flex items-center gap-1.5 px-2 py-2 rounded-lg bg-terracotta/5 border border-terracotta/20 cursor-grab active:cursor-grabbing transition-all">
-                    <span className="text-gray-400 text-sm cursor-grab select-none px-0.5" title="Drag to reorder">⠿</span>
-                    <span className="text-sm font-medium truncate flex-1 min-w-0">
-                      {getCatEmoji(ig?.category)} {ig?.name || '?'}
-                    </span>
+                    className="px-2 py-2 rounded-lg bg-terracotta/5 border border-terracotta/20 cursor-grab active:cursor-grabbing transition-all">
+                    <div className="flex items-start gap-2 mb-1.5">
+                      <span className="text-gray-400 text-sm cursor-grab select-none px-0.5" title="Drag to reorder">⠿</span>
+                      <span className="text-sm font-medium flex-1 min-w-0 break-words">
+                        {getCatEmoji(ig?.category)} {ig?.name || '?'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
                     <input
                       type="number"
                       value={x.qty}
                       onChange={e => updateIngQty(i, e.target.value)}
-                      className="w-16 px-2 py-1 rounded border border-terracotta/30 text-sm text-center bg-white"
+                      className="flex-1 min-w-0 min-h-[40px] px-2 py-1 rounded border border-terracotta/30 text-sm text-center bg-white"
                       min="0"
                       step="any"
                     />
                     <select
                       value={displayUnit}
                       onChange={e => updateIngUnit(i, e.target.value)}
-                      className="w-16 px-1 py-1 rounded border border-terracotta/30 text-xs bg-white"
+                      className="flex-1 min-w-0 px-2 py-1 rounded border border-terracotta/30 text-sm bg-white"
                     >
                       {UNIT_OPTIONS.map(u => <option key={u} value={u}>{u}</option>)}
                       {!UNIT_OPTIONS.includes(displayUnit) && <option value={displayUnit}>{displayUnit}</option>}
                     </select>
                     <button type="button" onClick={() => setRecipeIngs(recipeIngs.filter((_, j) => j !== i))}
-                      className="text-warm-gray hover:text-tomato p-0.5"><DelIcon /></button>
+                      aria-label={`Remove ${ig?.name || 'ingredient'}`} className="min-w-[40px] flex items-center justify-center text-warm-gray hover:text-tomato"><DelIcon /></button>
+                    </div>
                   </div>
                 );
               })}
@@ -526,11 +530,6 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
         </div>
 
         {!recipeIngs.length && !recipeInts.length && <p className="text-sm text-amber-600">⚠ Will be unlinked</p>}
-        <div className="flex gap-3 pt-4 border-t">
-          <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
-          <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-terracotta text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
-        </div>
-
         {initial && onDelete && (
           <div className="pt-4 border-t border-red-100">
             <button
@@ -541,37 +540,25 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
             </button>
           </div>
         )}
+        <div className="sheet-actions">
+          <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
+          <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-terracotta text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
+        </div>
       </form>
 
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => !deleting && setShowDeleteConfirm(false)}>
-          <div className="bg-white rounded-xl max-w-sm w-full p-5 shadow-xl" onClick={e => e.stopPropagation()}>
-            <h3 className="font-semibold text-lg text-charcoal mb-2">Delete {initial?.name}?</h3>
-            <p className="text-sm text-warm-gray mb-5">
-              This will permanently remove the dish and all its recipe data. This cannot be undone.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                disabled={deleting}
-                className="flex-1 py-2 rounded-lg border font-medium disabled:opacity-50">
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={async () => {
-                  setDeleting(true);
-                  try { await onDelete(initial); }
-                  catch { setDeleting(false); setShowDeleteConfirm(false); }
-                }}
-                className="flex-1 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 disabled:opacity-60">
-                {deleting ? 'Deleting…' : 'Delete permanently'}
-              </button>
-            </div>
+        <Sheet label="Delete dish" onClose={() => setShowDeleteConfirm(false)}>
+          <h3 className="font-semibold text-lg text-charcoal mb-2">Delete {initial?.name}?</h3>
+          <p className="text-sm text-warm-gray mb-5">
+            This removes the dish and all its recipe data. You have 5 seconds to Undo; after that it is permanent.
+          </p>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setShowDeleteConfirm(false)}
+              className="flex-1 py-2 rounded-lg border font-medium">Cancel</button>
+            <button type="button" onClick={() => onDelete(initial)}
+              className="flex-1 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700">Delete dish</button>
           </div>
-        </div>
+        </Sheet>
       )}
 
       {showIngPicker && (

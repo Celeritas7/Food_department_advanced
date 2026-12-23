@@ -43,7 +43,7 @@ function CategoryCard({ cat, emoji, items, nameField, isExpanded, onToggle, onMe
           <div className="font-semibold text-sm">{cat}</div>
           <div className="text-xs text-warm-gray">{items.length} item{items.length !== 1 ? 's' : ''}</div>
         </div>
-        <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
+        <div className="flex gap-2" onClick={e => e.stopPropagation()}>
           <button onClick={() => { setPanel(panel === 'rename' ? null : 'rename'); setNewName(cat); setNewEmoji(emoji); }}
             title="Rename" className={`px-2 py-1.5 rounded-lg text-xs border ${panel === 'rename' ? 'bg-terracotta text-white border-terracotta' : 'border-light-gray text-warm-gray hover:border-warm-gray'}`}>✏️</button>
           <button onClick={() => { setPanel(panel === 'merge' ? null : 'merge'); setMergeTarget(''); }}
@@ -64,7 +64,7 @@ function CategoryCard({ cat, emoji, items, nameField, isExpanded, onToggle, onMe
           <div className="flex flex-wrap gap-1 mb-3 max-h-24 overflow-y-auto">
             {EMOJI_OPTIONS.map(em => (
               <button key={em} onClick={() => setNewEmoji(em)}
-                className={`w-8 h-8 rounded-lg text-lg flex items-center justify-center border ${newEmoji === em ? 'border-terracotta bg-terracotta/10' : 'border-light-gray'}`}>{em}</button>
+                className={`w-10 h-10 rounded-lg text-lg flex items-center justify-center border ${newEmoji === em ? 'border-terracotta bg-terracotta/10' : 'border-light-gray'}`}>{em}</button>
             ))}
           </div>
           <div className="flex gap-2">
@@ -112,10 +112,10 @@ function CategoryCard({ cat, emoji, items, nameField, isExpanded, onToggle, onMe
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer transition-all ${isSel ? 'bg-terracotta/5 border border-terracotta/30' : 'bg-cream border border-transparent'}`}>
                       <div className={`flex-shrink-0 flex items-center justify-center border-2 rounded transition-all ${isSel ? 'bg-terracotta border-terracotta' : 'bg-white border-warm-gray/40'}`}
                         style={{ width: 18, height: 18 }}>
-                        {isSel && <span className="text-white text-[10px] font-bold">✓</span>}
+                        {isSel && <span className="text-white text-xs font-bold">✓</span>}
                       </div>
                       <span className="text-sm text-charcoal truncate">{item[nameField]}</span>
-                      {item.status && <span className="text-[10px] ml-auto px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-600">{item.status}</span>}
+                      {item.status && <span className="text-xs ml-auto px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-600">{item.status}</span>}
                       {item.stock_qty !== undefined && (
                         <span className={`text-xs ml-auto ${item.stock_qty > 0 ? 'text-sage' : 'text-tomato'}`}>{item.stock_qty} {item.unit}</span>
                       )}
@@ -261,7 +261,7 @@ export default function CategoryManagerPage({
                 tab === t.key ? 'bg-terracotta text-white' : 'bg-white text-warm-gray border'
               }`}>
               {t.label}
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${tab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span>
+              <span className={`text-xs px-1.5 py-0.5 rounded-full ${tab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span>
             </button>
           ))}
         </div>
@@ -279,7 +279,7 @@ export default function CategoryManagerPage({
             <div className="flex flex-wrap gap-1 mb-3 max-h-24 overflow-y-auto">
               {EMOJI_OPTIONS.map(em => (
                 <button key={em} onClick={() => setNewCatEmoji(em)}
-                  className={`w-8 h-8 rounded-lg text-lg flex items-center justify-center border ${newCatEmoji === em ? 'border-terracotta bg-terracotta/10' : 'border-light-gray'}`}>{em}</button>
+                  className={`w-10 h-10 rounded-lg text-lg flex items-center justify-center border ${newCatEmoji === em ? 'border-terracotta bg-terracotta/10' : 'border-light-gray'}`}>{em}</button>
               ))}
             </div>
             <div className="flex gap-2">

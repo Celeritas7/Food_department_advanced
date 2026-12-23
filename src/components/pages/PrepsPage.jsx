@@ -4,11 +4,9 @@
 import { useState, useMemo } from 'react';
 import { LayerIcon, PlusIcon, EditIcon, DelIcon } from '../ui/Icons';
 import FilterBar from '../ui/FilterBar';
-import { useBusy, Spinner } from '../ui/Busy.jsx';
 import { getCatEmoji } from '../../config/emoji.js';
 
 export default function PrepsPage({ intermediates, ingredients, intIngredients, onAdd, onEdit, onPrepare, onDelete }) {
-  const isBusy = useBusy();
   const [catFilter, setCatFilter] = useState([]);
   const [statusFilter, setStatusFilter] = useState([]);
 
@@ -91,10 +89,10 @@ export default function PrepsPage({ intermediates, ingredients, intIngredients, 
                   </div>
                   {t.category && <p className="text-xs text-warm-gray mt-1">{getCatEmoji(t.category)} {t.category}</p>}
                   <p className="text-xs text-warm-gray mt-1 line-clamp-2">Inputs: {inputNames || 'none yet — tap ✏️ to add'}</p>
-                  <div className="flex gap-1 mt-3 pt-3 border-t">
+                  <div className="flex gap-2 mt-3 pt-3 border-t">
                     <button onClick={() => onPrepare(t)} disabled={!t._availability?.canPrepare} className={`flex-1 py-1.5 rounded text-sm ${t._availability?.canPrepare ? 'text-purple hover:bg-purple/10' : 'text-light-gray cursor-not-allowed'}`}>Prepare</button>
-                    <button onClick={() => onEdit(t)} className="p-1.5 rounded text-warm-gray hover:bg-light-gray/20"><EditIcon /></button>
-                    <button onClick={() => onDelete(t)} disabled={isBusy(`delete-int:${t.id}`)} className="disabled:opacity-60 p-1.5 rounded text-warm-gray hover:text-tomato">{isBusy(`delete-int:${t.id}`) ? <Spinner /> : <DelIcon />}</button>
+                    <button onClick={() => onEdit(t)} aria-label="Edit" className="min-w-[40px] flex justify-center items-center p-1.5 rounded text-warm-gray hover:bg-light-gray/20"><EditIcon /></button>
+                    <button onClick={() => onDelete(t)} aria-label="Delete" className="min-w-[40px] flex justify-center items-center p-1.5 rounded text-warm-gray hover:text-tomato"><DelIcon /></button>
                   </div>
                 </div>
               );

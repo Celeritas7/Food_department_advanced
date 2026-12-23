@@ -20,7 +20,7 @@ export default function FilterBar({ label, filters, active, onToggle }) {
               {f.emoji && <span className="text-sm">{f.emoji}</span>}
               {f.label}
               {f.count > 0 && (
-                <span className={`text-[10px] px-1.5 rounded-full ${isOn ? 'bg-white/30 text-white' : 'bg-light-gray/50 text-warm-gray'}`}>
+                <span className={`text-xs px-1.5 rounded-full ${isOn ? 'bg-white/30 text-white' : 'bg-light-gray/50 text-warm-gray'}`}>
                   {f.count}
                 </span>
               )}

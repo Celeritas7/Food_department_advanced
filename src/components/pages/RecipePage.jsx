@@ -55,7 +55,7 @@ function Toggle({ open: defaultOpen = true, emoji, title, badge, rightSlot, edit
         {emoji && <span className={isMain ? 'text-2xl' : 'text-lg'}>{emoji}</span>}
         {editableTitle ? (
           <input value={title} onChange={e => onTitleChange(e.target.value)}
-            className={'font-bold flex-1 bg-transparent outline-none border-b border-dashed border-gray-300 focus:border-terracotta ' + (isMain ? 'text-xl' : 'text-[17px]')}
+            className={'font-bold flex-1 min-w-0 bg-transparent outline-none border-b border-dashed border-gray-300 focus:border-terracotta ' + (isMain ? 'text-xl' : 'text-[17px]')}
             placeholder="Name..." />
         ) : (
           <button onClick={() => setOpen(!open)} className={'font-bold flex-1 text-left ' + (isMain ? 'text-xl' : 'text-[17px]')}>{title}</button>
@@ -97,7 +97,7 @@ function SectionManager({ visible, onChange, onClose }) {
       {ALL_SECTIONS.map(s => (
         <button key={s.key} onClick={() => toggle(s.key)}
           className="w-full flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-cream text-left">
-          <span className={'w-4 h-4 rounded border flex items-center justify-center text-[10px] ' +
+          <span className={'w-4 h-4 rounded border flex items-center justify-center text-xs ' +
             (visible.includes(s.key) ? 'bg-terracotta border-terracotta text-white' : 'border-gray-300')}>
             {visible.includes(s.key) && '✓'}
           </span>
@@ -685,8 +685,8 @@ function ImportModal({ onImport, onClose, notify, stockIngredients = [], onBatch
   } : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+    <div className="sheet-wrap bg-black/50">
+      <div className="sheet-panel sm:max-w-2xl bg-white overflow-hidden flex flex-col" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="px-5 py-4 border-b flex items-center justify-between">
           <div><h2 className="font-bold text-base">📥 Recipe Import</h2><p className="text-xs text-warm-gray mt-0.5">Paste Notion recipe → parse into sections</p></div>
           <button onClick={onClose} className="p-2 rounded-lg text-warm-gray hover:bg-light-gray/20 text-lg">✕</button>
@@ -760,7 +760,7 @@ function ImportModal({ onImport, onClose, notify, stockIngredients = [], onBatch
                 </div>
               )}
               <details className="bg-gray-50 rounded-xl overflow-hidden"><summary className="px-4 py-2.5 text-xs font-semibold cursor-pointer hover:bg-gray-100">🔍 Preview raw data</summary>
-                <pre className="px-4 py-3 text-[10px] text-gray-600 overflow-x-auto max-h-48">{JSON.stringify(preview, null, 2)}</pre></details>
+                <pre className="px-4 py-3 text-xs text-gray-600 overflow-x-auto max-h-48">{JSON.stringify(preview, null, 2)}</pre></details>
               <div className="flex gap-2">
                 <button onClick={() => { setPreview(null); setParseMethod(null); }} className="flex-1 py-2.5 rounded-xl border text-sm text-warm-gray font-medium hover:bg-cream">← Re-parse</button>
                 <button onClick={handleApply} className="flex-1 py-2.5 rounded-xl bg-terracotta text-white text-sm font-semibold">
@@ -802,7 +802,7 @@ function ImportModal({ onImport, onClose, notify, stockIngredients = [], onBatch
                     </div>
                     <div className="grid grid-cols-3 gap-2">
                       <div>
-                        <label className="block text-[10px] font-medium text-warm-gray mb-0.5">Category</label>
+                        <label className="block text-xs font-medium text-warm-gray mb-0.5">Category</label>
                         <select
                           value={row.category}
                           onChange={e => updateMissing(i, { category: e.target.value })}
@@ -815,7 +815,7 @@ function ImportModal({ onImport, onClose, notify, stockIngredients = [], onBatch
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-medium text-warm-gray mb-0.5">Stock Unit</label>
+                        <label className="block text-xs font-medium text-warm-gray mb-0.5">Stock Unit</label>
                         <select
                           value={row.unit}
                           onChange={e => updateMissing(i, { unit: e.target.value })}
@@ -826,7 +826,7 @@ function ImportModal({ onImport, onClose, notify, stockIngredients = [], onBatch
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-medium text-warm-gray mb-0.5">Shelf Life (days)</label>
+                        <label className="block text-xs font-medium text-warm-gray mb-0.5">Shelf Life (days)</label>
                         <input
                           type="number" min="1"
                           value={row.shelfLifeDays}
@@ -916,7 +916,7 @@ function LinkPicker({ stockIngredients, currentId, onLink, onUnlink, onCreate })
   return (
     <div className="relative shrink-0" ref={ref}>
       <button onClick={(e) => { e.stopPropagation(); setOpen(!open); setSearch(''); }}
-        className={'text-[10px] px-1.5 py-0.5 rounded-full font-medium transition-colors max-w-[140px] truncate ' +
+        className={'text-xs px-1.5 py-0.5 rounded-full font-medium transition-colors max-w-[140px] truncate ' +
           (currentId ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-gray-100 text-gray-400 hover:bg-blue-50 hover:text-blue-500')}
         title={currentId ? `Linked to: ${currentStock?.name || '?'} — click to change` : 'Link to stock ingredient'}>
         🔗 {currentId ? (currentStock?.name || 'linked') : 'link'}
@@ -963,14 +963,16 @@ function LinkPicker({ stockIngredients, currentId, onLink, onUnlink, onCreate })
 function CheckItem({ text, checked, onChange, onTextChange, onDelete, editable }) {
   return (
     <div className="flex items-start gap-3 group py-2">
-      <button onClick={onChange}
-        className={'mt-0.5 w-5 h-5 rounded-[4px] flex-shrink-0 flex items-center justify-center border-2 transition-all ' +
-          (checked ? 'bg-blue-500 border-blue-500' : 'bg-white border-gray-300 hover:border-blue-400')}>
-        {checked && <span className="text-white text-[11px] font-bold">✓</span>}
+      <button onClick={onChange} role="checkbox" aria-checked={!!checked} aria-label={text}
+        className="w-10 -my-2 flex-shrink-0 flex items-center justify-center">
+        <span className={'w-5 h-5 rounded-[4px] flex items-center justify-center border-2 transition-all ' +
+          (checked ? 'bg-blue-500 border-blue-500' : 'bg-white border-gray-300')}>
+          {checked && <span className="text-white text-xs font-bold">✓</span>}
+        </span>
       </button>
       {editable ? (
         <input value={text} onChange={e => onTextChange(e.target.value)}
-          className={'flex-1 text-base outline-none leading-normal px-2 py-1 rounded-lg border border-gray-200 focus:border-terracotta/50 bg-white ' + (checked ? 'line-through text-gray-400' : 'text-charcoal')} placeholder="Type here..." />
+          className={'flex-1 min-w-0 text-base outline-none leading-normal px-2 py-1 rounded-lg border border-gray-200 focus:border-terracotta/50 bg-white ' + (checked ? 'line-through text-gray-400' : 'text-charcoal')} placeholder="Type here..." />
       ) : (
         <span className={'flex-1 text-base leading-normal ' + (checked ? 'line-through text-gray-400' : 'text-charcoal')}>{text}</span>
       )}
@@ -1027,12 +1029,12 @@ function BulletItem({ batchScale = 1, text, editable, onChange, onDelete, linked
   };
 
   return (
-    <div className="flex items-start gap-2.5 group py-1 pl-1">
+    <div className="flex flex-wrap items-start gap-2 group py-1 pl-1">
       <span className="text-gray-400 text-base mt-0.5">•</span>
       {editable ? (
         <>
           <input value={text} onChange={e => onChange(e.target.value)}
-            className="flex-1 text-base bg-white outline-none leading-normal px-2 py-1 rounded-lg border border-gray-200 focus:border-terracotta/50" placeholder="Ingredient name..." />
+            className="flex-1 basis-3/4 min-w-0 min-h-[40px] text-base bg-white outline-none leading-normal px-2 py-1 rounded-lg border border-gray-200 focus:border-terracotta/50" placeholder="Ingredient name..." />
           {stockIngredients && (
             <LinkPicker stockIngredients={stockIngredients} currentId={linked} onLink={onLink} onUnlink={onUnlink} onCreate={onCreateIngredient} />
           )}
@@ -1044,7 +1046,7 @@ function BulletItem({ batchScale = 1, text, editable, onChange, onDelete, linked
                 placeholder="qty" />
               <select value={recipeUnit}
                 onChange={e => onUpdateDishLink && onUpdateDishLink(linked, neededQty, e.target.value)}
-                className="px-0.5 py-0.5 rounded border border-gray-200 text-[10px] bg-white focus:border-terracotta/50 outline-none">
+                className="px-0.5 py-0.5 rounded border border-gray-200 text-xs bg-white focus:border-terracotta/50 outline-none">
                 {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
                 {!UNITS.includes(recipeUnit) && recipeUnit && <option value={recipeUnit}>{recipeUnit}</option>}
               </select>
@@ -1068,19 +1070,19 @@ function BulletItem({ batchScale = 1, text, editable, onChange, onDelete, linked
                     if (e.key === 'Enter') { e.preventDefault(); commitRecipeQty(); }
                     else if (e.key === 'Escape') { setEditingRecipeQty(false); setTempRecipeQty(''); }
                   }}
-                  className="w-14 px-1.5 py-0.5 rounded-full border border-terracotta text-[10px] text-center bg-white outline-none"
+                  className="w-14 px-1.5 py-0.5 rounded-full border border-terracotta text-xs text-center bg-white outline-none"
                 />
               ) : (
                 <button disabled={batchScale !== 1} onClick={() => { setTempRecipeQty(String(neededQty)); setEditingRecipeQty(true); }}
-                  className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 hover:ring-2 hover:ring-blue-200 transition-all inline-flex items-center gap-0.5"
+                  className="text-xs px-1.5 py-0.5 rounded-full font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 hover:ring-2 hover:ring-blue-200 transition-all inline-flex items-center gap-0.5"
                   title={batchScale === 1 ? "Edit original recipe quantity" : "Select Original batch to edit recipe quantities"}>
                   {formatQuantity(neededQty)} {recipeUnit}
-                  <span className="opacity-50 text-[8px]">✏️</span>
+                  <span className="opacity-50 text-xs">✏️</span>
                 </button>
               ))}
               <div className="relative" ref={popRef}>
                 <button onClick={openStockEdit}
-                  className={'text-[10px] px-1.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer hover:ring-2 hover:ring-offset-1 transition-all ' +
+                  className={'text-xs px-1.5 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer hover:ring-2 hover:ring-offset-1 transition-all ' +
                     (sufficient ? (runningLow ? 'bg-amber-100 text-amber-700 hover:ring-amber-300' : 'bg-emerald-100 text-emerald-700 hover:ring-emerald-300') : 'bg-red-100 text-red-600 hover:ring-red-300')}
                   title={`Need ${neededQty} ${recipeUnit} · Have ${stockQty} ${stockUnit} · Tap to update`}>
                   📦 {stockLabel(liveStock)}{need.reason ? ' · Check stock / conversion' : ''}
@@ -1088,7 +1090,7 @@ function BulletItem({ batchScale = 1, text, editable, onChange, onDelete, linked
               {editingStock && (
                 <div className="absolute right-0 top-full mt-1 bg-white rounded-xl shadow-lg border z-30 p-3 w-52">
                   <p className="text-xs font-semibold text-charcoal mb-1.5 truncate">{liveStock?.name || linkedName}</p>
-                  <p className="text-[10px] text-warm-gray mb-2">Recipe needs {formatQuantity(neededQty)} {recipeUnit}</p>
+                  <p className="text-xs text-warm-gray mb-2">Recipe needs {formatQuantity(neededQty)} {recipeUnit}</p>
                   <div className="flex items-center gap-1.5">
                     <input type="number" value={tempQty} onChange={e => setTempQty(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && saveStock()}
@@ -1161,7 +1163,7 @@ function CookingStep({ step, editable, onChange, onDelete }) {
   return (
     <Toggle level={2} title={step.name || 'Untitled step'}
       editableTitle={editable} onTitleChange={name => onChange({ ...step, name })}
-      badge={!editable && total > 0 ? <span className={'text-[11px] px-2 py-0.5 rounded-full font-medium ' + (done === total ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}>{done}/{total}</span> : null}
+      badge={!editable && total > 0 ? <span className={'text-xs px-2 py-0.5 rounded-full font-medium ' + (done === total ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}>{done}/{total}</span> : null}
       rightSlot={editable ? <button onClick={(e) => { e.stopPropagation(); onDelete(); }} className="text-xs text-gray-400 hover:text-tomato px-1">🗑️</button> : null}>
       <div className="space-y-0.5">
         {step.items.map((item, i) => (
@@ -1359,9 +1361,9 @@ export default function RecipePage({ dish, ingredients: stockIngredients = [], d
   return (
     <div className="min-h-screen bg-cream pb-24" inert={substituting || suppliesSaving || fermentationSaving ? '' : undefined} aria-busy={substituting || suppliesSaving || fermentationSaving}>
       <header className="bg-white border-b sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex flex-wrap justify-end items-center gap-3">
           <button disabled={batchSaving} onClick={onBack} className="p-2 rounded-lg text-warm-gray hover:bg-light-gray/20"><BackIcon /></button>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-[200px]">
             <h1 className="font-semibold text-lg truncate">📖 {dish.name}</h1>
             <div className="flex gap-2 text-xs text-warm-gray">
               {dish.country && <span>{dish.country}</span>}
@@ -1448,7 +1450,7 @@ export default function RecipePage({ dish, ingredients: stockIngredients = [], d
         {/* ─── Preparation ─── */}
         {isVisible('preparation') && (
           <Toggle emoji="🥣" title="Preparation"
-            badge={!editing && r.preparation.length > 0 ? <span className={'text-[11px] px-2 py-0.5 rounded-full font-medium ' + (prepDone === r.preparation.length ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700')}>{prepDone}/{r.preparation.length}</span> : null}
+            badge={!editing && r.preparation.length > 0 ? <span className={'text-xs px-2 py-0.5 rounded-full font-medium ' + (prepDone === r.preparation.length ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700')}>{prepDone}/{r.preparation.length}</span> : null}
             rightSlot={editing ? <button onClick={(e) => { e.stopPropagation(); addPrep(); }} className="text-xs px-2.5 py-1 rounded-lg bg-terracotta/10 text-terracotta font-medium">+ Step</button> : null}>
             {r.preparation.length === 0 && !editing && <p className="text-sm text-gray-400 pl-4">No prep steps yet</p>}
             <div className="space-y-0.5">
@@ -1465,7 +1467,7 @@ export default function RecipePage({ dish, ingredients: stockIngredients = [], d
         {/* ─── Cooking ─── */}
         {isVisible('cooking') && (
           <Toggle emoji="👨‍🍳" title="Step-by-Step Cooking"
-            badge={!editing && totalStepItems > 0 ? <span className={'text-[11px] px-2 py-0.5 rounded-full font-medium ' + (stepsDone === totalStepItems ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}>{stepsDone}/{totalStepItems}</span> : null}
+            badge={!editing && totalStepItems > 0 ? <span className={'text-xs px-2 py-0.5 rounded-full font-medium ' + (stepsDone === totalStepItems ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700')}>{stepsDone}/{totalStepItems}</span> : null}
             rightSlot={editing ? <button onClick={(e) => { e.stopPropagation(); addStep(); }} className="text-xs px-2.5 py-1 rounded-lg bg-terracotta/10 text-terracotta font-medium">+ Step</button> : null}>
             {r.cookingSteps.length === 0 && !editing && <p className="text-sm text-gray-400 pl-4">No cooking steps yet</p>}
             {r.cookingSteps.map((step, i) => (

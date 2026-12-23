@@ -88,20 +88,20 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
         </div>
 
         {/* Status scope tabs */}
-        <div className="px-4 py-2 border-b flex gap-1.5 shrink-0">
+        <div className="px-4 py-2 border-b flex gap-2 shrink-0">
           {statusTabs.map(t => (
             <button key={t.key} onClick={() => { setStatusTab(t.key); setSelected(new Set()); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
                 statusTab === t.key ? 'bg-charcoal text-white' : 'bg-white text-warm-gray border hover:border-gray-300'
               }`}>
               {t.label}
-              <span className={`text-[10px] px-1.5 rounded-full ${statusTab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span>
+              <span className={`text-xs px-1.5 rounded-full ${statusTab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span>
             </button>
           ))}
         </div>
 
         {/* Type tabs */}
-        <div className="px-4 py-2 border-b flex gap-1.5 overflow-x-auto shrink-0" style={{ scrollbarWidth: 'none' }}>
+        <div className="px-4 py-2 border-b flex gap-2 overflow-x-auto shrink-0" style={{ scrollbarWidth: 'none' }}>
           {types.map(t => {
             const count = t === 'all' ? filtered.length : filtered.filter(d => d.dish_type === t).length;
             return (
@@ -110,14 +110,14 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
                   typeTab === t ? 'bg-terracotta text-white' : 'bg-white text-warm-gray border hover:border-gray-300'
                 }`}>
                 {t === 'all' ? '🍽️ All types' : `${getDishTypeEmoji(t)} ${t}`}
-                <span className={`text-[10px] px-1.5 rounded-full ${typeTab === t ? 'bg-white/20' : 'bg-cream'}`}>{count}</span>
+                <span className={`text-xs px-1.5 rounded-full ${typeTab === t ? 'bg-white/20' : 'bg-cream'}`}>{count}</span>
               </button>
             );
           })}
         </div>
 
         {/* Country tabs */}
-        <div className="px-4 py-2 border-b flex gap-1.5 overflow-x-auto shrink-0" style={{ scrollbarWidth: 'none' }}>
+        <div className="px-4 py-2 border-b flex gap-2 overflow-x-auto shrink-0" style={{ scrollbarWidth: 'none' }}>
           {countries.map(c => {
             const count = c === 'all' ? filtered.length : filtered.filter(d => d.country === c).length;
             if (c !== 'all' && count === 0) return null;
@@ -127,7 +127,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
                   countryTab === c ? 'bg-plum/80 text-white' : 'bg-white text-warm-gray border hover:border-gray-300'
                 }`}>
                 {c === 'all' ? '🌍 All countries' : `${getCountryFlag(c)} ${c}`}
-                <span className={`text-[10px] px-1.5 rounded-full ${countryTab === c ? 'bg-white/20' : 'bg-cream'}`}>{count}</span>
+                <span className={`text-xs px-1.5 rounded-full ${countryTab === c ? 'bg-white/20' : 'bg-cream'}`}>{count}</span>
               </button>
             );
           })}
@@ -138,7 +138,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="🔍 Search dishes..."
             className="px-3 py-1.5 rounded-lg border text-sm flex-1 min-w-[120px]" />
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-warm-gray">{selected.size} selected</span>
+            <span className="text-xs text-warm-gray">{selected.size} selected</span>
             <select value={bulkStatus} onChange={e => setBulkStatus(e.target.value)}
               className="px-2 py-1.5 rounded-lg border text-xs">
               <option value="">Bulk set...</option>
@@ -156,7 +156,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
         {/* Status summary pills */}
         <div className="px-4 py-2 flex gap-2 flex-wrap shrink-0">
           {Object.entries(counts).filter(([,c]) => c > 0).map(([s, c]) => (
-            <span key={s} className={`text-[10px] px-2.5 py-1 rounded-full font-medium ${STATUS_CONFIG[s].bg} ${STATUS_CONFIG[s].text}`}>
+            <span key={s} className={`text-xs px-2.5 py-1 rounded-full font-medium ${STATUS_CONFIG[s].bg} ${STATUS_CONFIG[s].text}`}>
               {STATUS_CONFIG[s].icon} {s}: {c}
             </span>
           ))}
@@ -164,15 +164,15 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
 
         {/* Table */}
         <div className="flex-1 overflow-y-auto">
-          <div className="sticky top-0 bg-gray-50 border-b px-4 py-2 grid grid-cols-12 gap-2 text-[10px] font-bold text-warm-gray uppercase tracking-wider">
+          <div className="sticky top-0 z-10 bg-gray-50 border-b px-4 py-2 grid grid-cols-12 gap-2 text-xs font-bold text-warm-gray uppercase tracking-wider">
             <div className="col-span-1 flex items-center">
               <input type="checkbox" checked={selected.size === filtered.length && filtered.length > 0}
                 onChange={selectAll} className="rounded" />
             </div>
-            <div className="col-span-4">Name</div>
-            <div className="col-span-4">Cook Status</div>
-            <div className="col-span-1">Priority</div>
-            <div className="col-span-2">Country</div>
+            <div className="col-span-11 sm:col-span-4">Name</div>
+            <div className="hidden sm:block col-span-4">Cook Status</div>
+            <div className="hidden sm:block col-span-1">Priority</div>
+            <div className="hidden sm:block col-span-2">Country</div>
           </div>
 
           {!filtered.length ? (
@@ -188,10 +188,10 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
                   <div className="col-span-1">
                     <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(d.id)} className="rounded" />
                   </div>
-                  <div className="col-span-4 truncate font-medium text-charcoal">
+                  <div className="col-span-6 sm:col-span-4 truncate font-medium text-charcoal">
                     {d.dish_type ? getDishTypeEmoji(d.dish_type) : '🍽️'} {d.name}
                   </div>
-                  <div className="col-span-4 flex gap-1">
+                  <div className="order-last col-span-12 sm:order-none sm:col-span-4 flex gap-2">
                     {STATUSES.map(s => {
                       const cfg = STATUS_CONFIG[s];
                       const active = d.status === s;
@@ -199,7 +199,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
                         <button key={s} onClick={() => !active && onQuickStatus(d, s)}
                           disabled={applying || isBusy(`status:${d.id}`)}
                           title={s}
-                          className={`text-[10px] px-2 py-1 rounded-md font-medium transition-all disabled:opacity-50 ${
+                          className={`flex-1 sm:flex-none min-w-0 text-sm px-2 sm:px-1 py-1 rounded-md font-medium transition-all disabled:opacity-50 ${
                             active ? `${cfg.bg} ${cfg.text} ring-1 ring-current` : 'bg-gray-50 text-gray-300 hover:bg-gray-100 hover:text-gray-500'
                           }`}>
                           {cfg.icon}
@@ -207,7 +207,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
                       );
                     })}
                   </div>
-                  <div className="col-span-1">
+                  <div className="col-span-3 sm:col-span-1">
                     <PriorityBadge priority={d.priority} />
                   </div>
                   <div className="col-span-2 text-xs text-warm-gray truncate">

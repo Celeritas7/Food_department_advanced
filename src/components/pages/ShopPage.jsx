@@ -63,7 +63,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
   };
 
   const clearChecked = () => {
-    generalShoppingItems.filter(i => i.checked).forEach(i => onDeleteGeneral?.(i.id));
+    onDeleteGeneral?.(generalShoppingItems.filter(i => i.checked).map(i => i.id));
   };
 
   // Reminders that have come due (reminder_next_due is a DATE string
@@ -138,7 +138,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
           <path d={`M18 2.0845 a ${r} ${r} 0 0 1 0 31.831 a ${r} ${r} 0 0 1 0 -31.831`}
             fill="none" stroke={color} strokeWidth="3.5" strokeDasharray={`${pct}, 100`} />
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold text-charcoal">{pct}%</span>
+        <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-charcoal">{pct}%</span>
       </div>
     );
   };
@@ -201,7 +201,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                             )}
                           </div>
                         </div>
-                        <button onClick={() => onBuy(i)} className="px-3.5 py-2 rounded-xl bg-terracotta text-white text-xs font-semibold shrink-0">
+                        <button onClick={() => onBuy(i)} className="px-3.5 py-2 rounded-xl bg-terracotta text-white text-sm font-semibold shrink-0">
                           Buy
                         </button>
                       </div>
@@ -228,18 +228,18 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                             isSelected ? 'border-terracotta ring-2 ring-terracotta/20' :
                             dish.canCook ? 'border-sage/50 bg-sage/5' : 'border-light-gray bg-white'
                           }`}>
-                          <p className="text-xs font-semibold truncate text-charcoal">{dish.name}</p>
+                          <p className="text-sm font-semibold truncate text-charcoal">{dish.name}</p>
                           <div className="flex gap-1 mt-1.5">
                             <PriorityBadge priority={dish.priority} />
-                            {dish.country && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cream text-warm-gray truncate max-w-[60px]">{dish.country}</span>}
+                            {dish.country && <span className="text-xs px-1.5 py-0.5 rounded-full bg-cream text-warm-gray truncate max-w-[60px]">{dish.country}</span>}
                           </div>
                           <div className="flex items-center gap-2 mt-2">
                             <Ring pct={pct} color={dish.canCook ? '#22c55e' : '#f97316'} />
                             <div>
-                              <p className={`text-[10px] font-bold ${dish.canCook ? 'text-sage' : 'text-terracotta'}`}>
+                              <p className={`text-xs font-bold ${dish.canCook ? 'text-sage' : 'text-terracotta'}`}>
                                 {dish.canCook ? 'Ready!' : `${dish.missingCount} missing`}
                               </p>
-                              <p className="text-[9px] text-warm-gray">{total} item{total !== 1 ? 's' : ''}</p>
+                              <p className="text-xs text-warm-gray">{total} item{total !== 1 ? 's' : ''}</p>
                             </div>
                           </div>
                         </div>
@@ -298,13 +298,13 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                               </div>
                               {ingredientPurchaseNotes(dishes, item.id, dishIngs).map(n => <div key={`${n.dishId}:${n.id}`} className="mt-2 border-t pt-2"><p className="text-xs font-medium">Recorded for {n.dishName}</p><PurchaseNote purchase={n.purchase} note={n.note}/>{onOpenRecipe && <button type="button" className="text-xs underline" onClick={()=>onOpenRecipe(dishes.find(d=>d.id===n.dishId))}>Edit shopping note</button>}</div>)}
                               {item.usedIn?.length > 0 && (
-                                <p className="text-[10px] text-warm-gray mt-0.5 truncate">📍 {item.usedIn.join(', ')}</p>
+                                <p className="text-xs text-warm-gray mt-0.5 truncate">📍 {item.usedIn.join(', ')}</p>
                               )}
                             </div>
                             <button onClick={() => {
                               const ig = ingredients.find(x => x.id === item.id);
                               if (ig) { if (item.requiresCheck) onCheckStock?.(ig); else onBuy(ig, item.deficit); }
-                            }} className="px-3.5 py-2 rounded-xl bg-terracotta text-white text-xs font-semibold shrink-0">
+                            }} className="px-3.5 py-2 rounded-xl bg-terracotta text-white text-sm font-semibold shrink-0">
                               {item.requiresCheck ? 'Check' : 'Buy'}
                             </button>
                           </div>
@@ -324,13 +324,13 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                           <div className="flex-1 min-w-0">
                             <h4 className="font-semibold text-sm truncate">{dish.name}</h4>
                             <div className="flex gap-1.5 mt-1">
-                              {dish.country && <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-warm-gray">{dish.country}</span>}
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sage/10 text-sage">All {dish.ingDetails.length} item{dish.ingDetails.length !== 1 ? 's' : ''} ✓</span>
+                              {dish.country && <span className="text-xs px-2 py-0.5 rounded-full bg-cream text-warm-gray">{dish.country}</span>}
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-sage/10 text-sage">All {dish.ingDetails.length} item{dish.ingDetails.length !== 1 ? 's' : ''} ✓</span>
                             </div>
                           </div>
                           {onCook && (
                             <button onClick={() => onCook(dish)}
-                              className="px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold shrink-0">Cook</button>
+                              className="px-3.5 py-2 rounded-xl bg-sage text-white text-sm font-semibold shrink-0">Cook</button>
                           )}
                         </div>
                       ))}
@@ -394,7 +394,7 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                           <span>Need: <b>{item.needed}</b> {item.unit}</span>
                         </div>
                         {item.usedIn?.length > 0 && (
-                          <p className="text-[10px] text-warm-gray mt-0.5 truncate">📍 {item.usedIn.join(', ')}</p>
+                          <p className="text-xs text-warm-gray mt-0.5 truncate">📍 {item.usedIn.join(', ')}</p>
                         )}
                       </div>
                       <div className="text-xs px-3 py-1.5 rounded-full bg-sage/10 text-sage font-semibold shrink-0">✓ Have</div>
@@ -489,11 +489,11 @@ export default function ShopPage({ shoppingList, ingredients, dishes, dishIngs, 
                       {item.quantity && <span className="text-warm-gray font-normal"> · {item.quantity}</span>}
                     </div>
                   </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${GENERAL_CAT_STYLES[item.category] || GENERAL_CAT_STYLES.Other}`}>
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${GENERAL_CAT_STYLES[item.category] || GENERAL_CAT_STYLES.Other}`}>
                     {item.category || 'Other'}
                   </span>
                   <button
-                    onClick={() => onDeleteGeneral?.(item.id)}
+                    onClick={() => onDeleteGeneral?.([item.id])}
                     className="p-1 rounded text-warm-gray hover:text-tomato flex-shrink-0"
                     title="Delete"
                     aria-label="Delete item"
