@@ -34,6 +34,21 @@ try {
  await db.query(`SELECT fd_undo_eaten('${eatenLog}')`);
  assert.equal(await scalar(fridgeState), beforeEaten);
  assert.equal(Number(await scalar(`SELECT count(*) FROM food_department_cook_history WHERE id='${eatenLog}'`)), 0);
+ // The cooked amounts are cleared by eaten; written back the way the app does
+ // (restoreCookedAmounts), "restore stock" returns what was really used.
+ const cookedAmounts = JSON.stringify({ ingredients: [{ ingredient_id: id, qty_deducted: 37 }], intermediates: [] });
+ await db.exec(`INSERT INTO food_department_dish_ingredients(dish_id,ingredient_id,qty,recipe_unit) VALUES ('${leftover}','${id}',5,'g'); UPDATE food_department_dishes SET last_cook_deductions='${cookedAmounts}' WHERE id='${leftover}'`);
+ const storedDate = await scalar(`SELECT stored_at::text FROM food_department_dishes WHERE id='${leftover}'`);
+ await db.query(`SELECT fd_undo_eaten('${(await scalar(`SELECT fd_mark_eaten('${leftover}',null)`)).history_id}')`);
+ assert.equal(await scalar(`SELECT last_cook_deductions FROM food_department_dishes WHERE id='${leftover}'`), null);
+ const writeBack = date => query(`UPDATE food_department_dishes SET last_cook_deductions='${cookedAmounts}' WHERE id='${leftover}' AND status='In Fridge' AND stored_at='${date}' RETURNING id`);
+ assert.equal((await writeBack('2020-01-01')).length, 0);
+ assert.equal((await writeBack(storedDate)).length, 1);
+ const stockBefore = Number(await scalar(`SELECT stock_qty FROM food_department_ingredients WHERE id='${id}'`));
+ await db.query(`SELECT fd_revert_dish('${leftover}',false)`);
+ assert.equal((await scalar(`SELECT fd_revert_dish('${leftover}',true)`)).restore_source, 'snapshot');
+ assert.equal(Number(await scalar(`SELECT stock_qty FROM food_department_ingredients WHERE id='${id}'`)), stockBefore + 37);
+ await db.exec(`UPDATE food_department_ingredients SET stock_qty=${stockBefore} WHERE id='${id}'`);
  await reject("SELECT fd_stock_quantity('NaN','g','g','[]')", /finite/);
  await reject(`UPDATE food_department_ingredients SET unit_conversions='[{"unit":"cup","stock_qty":20,"confirmed":false}]' WHERE id='${id}'`, /confirmation/);
  const dish = await scalar("INSERT INTO food_department_dishes(name,status) VALUES ('Cake','In Progress') RETURNING id");
