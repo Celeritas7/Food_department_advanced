@@ -1,17 +1,10 @@
 /**
- * RevertPopup — confirmation popup for the "↩ Revert" action on dish cards.
- *
- * Shape depends on the from-status:
- *   Cooked    → Planned    : asks "Restore ingredient stock?"
- *   In Fridge → Cooked     : asks "Restore ingredient stock?"
- *   Eaten     → In Fridge  : no stock question (no stock change at this step)
- *
- * The caller passes the dish and resolves the target status from
- * REVERT_TARGET[dish.status]. The popup decides which button set to render
- * based on whether `target` falls into the stock-affecting transitions.
+ * RevertPopup — "Restore ingredient stock?", asked by "↩ Revert" on a Cooked
+ * dish. Stock only comes back on Cooked → Planned (see fd_revert_dish in
+ * 015_revert_cook_fix.sql), so the earlier steps move the dish without it.
  */
 
-// One-step-back mapping. Kept here so DishesPage and the popup agree.
+// One-step-back mapping.
 export const REVERT_TARGET = {
   'Eaten':     'In Fridge',
   'In Fridge': 'Cooked',
@@ -22,13 +15,12 @@ export function canRevert(status) {
   return REVERT_TARGET[status] !== undefined;
 }
 
+export const revertAsksForStock = status => status === 'Cooked';
+
 export default function RevertPopup({ dish, onConfirm, onCancel }) {
   if (!dish) return null;
   const from = dish.status;
   const to = REVERT_TARGET[from];
-  if (!to) return null;
-
-  const stockAffecting = from === 'Cooked' || from === 'In Fridge';
 
   return (
     <div className="sheet-wrap">
@@ -41,30 +33,19 @@ export default function RevertPopup({ dish, onConfirm, onCancel }) {
           Move from <span className="font-semibold text-charcoal">{from}</span> → <span className="font-semibold text-charcoal">{to}</span>.
         </p>
 
-        {stockAffecting ? (
-          <>
-            <p className="text-sm font-semibold text-charcoal text-center mt-4">
-              Restore ingredient stock?
-            </p>
-            <div className="flex flex-col gap-2 mt-3">
-              <button
-                onClick={() => onConfirm(true)}
-                className="w-full py-2.5 rounded-xl bg-sage text-white text-sm font-bold"
-              >Yes, restore stock</button>
-              <button
-                onClick={() => onConfirm(false)}
-                className="w-full py-2.5 rounded-xl bg-cream text-charcoal text-sm font-bold border border-charcoal/10"
-              >No, just change status</button>
-            </div>
-          </>
-        ) : (
-          <div className="mt-4">
-            <button
-              onClick={() => onConfirm(false)}
-              className="w-full py-2.5 rounded-xl bg-terracotta text-white text-sm font-bold"
-            >Confirm revert</button>
-          </div>
-        )}
+        <p className="text-sm font-semibold text-charcoal text-center mt-4">
+          Restore ingredient stock?
+        </p>
+        <div className="flex flex-col gap-2 mt-3">
+          <button
+            onClick={() => onConfirm(true)}
+            className="w-full py-2.5 rounded-xl bg-sage text-white text-sm font-bold"
+          >Yes, restore stock</button>
+          <button
+            onClick={() => onConfirm(false)}
+            className="w-full py-2.5 rounded-xl bg-cream text-charcoal text-sm font-bold border border-charcoal/10"
+          >No, just change status</button>
+        </div>
 
         <button
           onClick={onCancel}

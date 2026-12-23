@@ -10,7 +10,7 @@ Each phase below was checked against the code on 2026-12-23.
 | C — Revert, Used up, Stock toggle | ✅ Built |
 | D — Automatic priority | ✅ Built |
 | 1 — Quick fixes | ✅ Merged (PR #31) |
-| 2 — Real data check | ⏳ Next, waits for go-ahead |
+| 2 — Real data check | 🔧 In progress |
 | 3 — Fill the gaps in the data | ⏳ Pending |
 | 4 — Bigger changes | ⏳ Pending, plan needs approval first |
 
@@ -76,7 +76,7 @@ Reminders switched on from the Ingredients page before this was fixed may have n
 
 ## Phase C — Prototype review refinements ✅ BUILT
 
-- **C1 Revert** ✅ — ↩ on Cooked and In Fridge cards goes back one step and asks whether to restore stock. Runs in one database step (`fd_revert_dish`, `013` and `015`). Eaten / Wasted have a separate Undo (`fd_undo_eaten`); its remaining weak spot is in Phase 4.
+- **C1 Revert** ✅ — ↩ on Cooked and In Fridge cards goes back one step. In Fridge → Cooked just moves the dish; Cooked → Planned asks whether to restore stock, because that is the step where it comes back. Runs in one database step (`fd_revert_dish`, `013` and `015`). Eaten / Wasted have a separate Undo (`fd_undo_eaten`); its remaining weak spot is in Phase 4.
 - **C2 Used up** ✅ — "✓ Used up" asks Used or Wasted, sets stock to zero, logs it and offers Undo. It is on the Today screen's "Use soon" list, not in Shop.
 - **C3 Stock toggle** ✅ — 📦 Stock on the Dishes page, off by default, shows as a list.
 - **C4 Reminder position** ✅ — its own section above the shopping list.
@@ -98,7 +98,7 @@ Work on one phase at a time: stop and report after each, and start the next only
 - Dishes stored as "Not Planned" (5 on 2026-12-23) are read as "Not planned", which fixes their place in the All tab and in Manage, and Manage's count. Stored data is not changed.
 - This file brought up to date.
 
-## Phase 2 — Real data check ⏳
+## Phase 2 — Real data check 🔧 IN PROGRESS
 
 - Short phone checklist: cook with changed amounts, store in fridge, Wasted, Undo, back to Planned with stock restored; and one fermentation log.
 - Fix anything reported, each with a test.
