@@ -31,7 +31,7 @@
     "name": "supplies"
   },
   "index.html": {
-    "file": "assets/index-Bz-O2V-I.js",
+    "file": "assets/index-BRGf6Enm.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -54,11 +54,11 @@
       "src/components/forms/CookDialog.jsx"
     ],
     "css": [
-      "assets/index-CZ4Dp6eG.css"
+      "assets/index-C1CBY5Hc.css"
     ]
   },
   "src/components/fermentation/FermentationTracker.jsx": {
-    "file": "assets/FermentationTracker-CSWiboui.js",
+    "file": "assets/FermentationTracker-DMinT8b3.js",
     "name": "FermentationTracker",
     "src": "src/components/fermentation/FermentationTracker.jsx",
     "isDynamicEntry": true,
@@ -69,7 +69,7 @@
     ]
   },
   "src/components/forms/CookDialog.jsx": {
-    "file": "assets/CookDialog-CTyBkwzj.js",
+    "file": "assets/CookDialog-DxAqvArt.js",
     "name": "CookDialog",
     "src": "src/components/forms/CookDialog.jsx",
     "isDynamicEntry": true,
@@ -82,7 +82,7 @@
     ]
   },
   "src/components/forms/DishForm.jsx": {
-    "file": "assets/DishForm-CyZVVF_L.js",
+    "file": "assets/DishForm-yexb_Ieh.js",
     "name": "DishForm",
     "src": "src/components/forms/DishForm.jsx",
     "isDynamicEntry": true,
@@ -95,7 +95,7 @@
     ]
   },
   "src/components/pages/CategoryManagerPage.jsx": {
-    "file": "assets/CategoryManagerPage-DOPQVFD3.js",
+    "file": "assets/CategoryManagerPage-Hw-xhDCC.js",
     "name": "CategoryManagerPage",
     "src": "src/components/pages/CategoryManagerPage.jsx",
     "isDynamicEntry": true,
@@ -107,7 +107,7 @@
     ]
   },
   "src/components/pages/DataPage.jsx": {
-    "file": "assets/DataPage-CS7rakYa.js",
+    "file": "assets/DataPage-snlrCFKA.js",
     "name": "DataPage",
     "src": "src/components/pages/DataPage.jsx",
     "isDynamicEntry": true,
@@ -118,7 +118,7 @@
     ]
   },
   "src/components/pages/DishManagerPanel.jsx": {
-    "file": "assets/DishManagerPanel-iVHbuWHH.js",
+    "file": "assets/DishManagerPanel-BW2NXm-t.js",
     "name": "DishManagerPanel",
     "src": "src/components/pages/DishManagerPanel.jsx",
     "isDynamicEntry": true,
@@ -130,7 +130,7 @@
     ]
   },
   "src/components/pages/RecipePage.jsx": {
-    "file": "assets/RecipePage--Yuqysaw.js",
+    "file": "assets/RecipePage-C9fUJbVP.js",
     "name": "RecipePage",
     "src": "src/components/pages/RecipePage.jsx",
     "isDynamicEntry": true,
