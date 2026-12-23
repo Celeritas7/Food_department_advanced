@@ -14,7 +14,7 @@ import { migrateDishTab } from '../../engines/today.js';
 import { DishIcon, PlusIcon, EditIcon } from '../ui/Icons';
 import FilterBar from '../ui/FilterBar';
 import { getDishTypeEmoji, getCountryFlag, getIngredientEmoji } from '../../config/emoji.js';
-import RevertPopup, { canRevert } from '../ui/RevertPopup.jsx';
+import RevertPopup, { canRevert, revertAsksForStock } from '../ui/RevertPopup.jsx';
 import UndoToast from '../ui/UndoToast.jsx';
 import { useBusy, Spinner } from '../ui/Busy.jsx';
 import Sheet from '../ui/Sheet.jsx';
@@ -342,7 +342,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
 
 // ─── Main Page ───
 export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingredients = [], intermediates = [], onAdd, onEdit, onCook, onQuickStatus, onManage, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
-  // ▶ Phase C1: dish currently pending a Revert confirmation (or null).
+  // ▶ Phase C1: Cooked dish waiting for the restore-stock answer (or null).
   const [reverting, setReverting] = useState(null);
   const [missingFor, setMissingFor] = useState(null); // dish id whose missing list is open
   const handleConfirmRevert = (restoreStock) => {
@@ -749,7 +749,7 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
                 onStoreInFridge={onStoreInFridge}
                 onMarkEaten={onMarkEaten}
                 onMarkWasted={onMarkWasted}
-                onRevert={onRevert ? (dish) => setReverting(dish) : undefined}
+                onRevert={onRevert ? (dish) => (revertAsksForStock(dish.status) ? setReverting(dish) : onRevert(dish, false)) : undefined}
               />
             ))}
           </div>

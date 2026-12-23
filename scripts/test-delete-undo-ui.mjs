@@ -2,7 +2,7 @@
 // opened during the Undo window must not drop the hidden ingredient, and a
 // delete cut off by closing the page is finished on the next open. Also Undo
 // after Eaten and Wasted, and dishes stored with the old 'Not Planned' spelling. And reminders: set on
-// Ingredients, shown in Shop, restarted by a purchase.
+// Ingredients, shown in Shop, restarted by a purchase. And Revert from the fridge back to Planned.
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createServer } from 'vite';
@@ -15,9 +15,9 @@ const events = new EventTarget();
 globalThis.window = Object.assign(events, { location: { href: 'http://localhost/', origin: 'http://localhost' }, scrollTo() {} });
 globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible', body: {}, createElement: () => ({}), head: { appendChild() {} } });
 
-let db, requests, failDeletes, dropDeletes, failPatches, holdDishReads;
+let db, requests, reverts, failDeletes, dropDeletes, failPatches, holdDishReads;
 const reset = () => {
-  requests = []; failDeletes = dropDeletes = failPatches = holdDishReads = false;
+  requests = []; reverts = []; failDeletes = dropDeletes = failPatches = holdDishReads = false;
   const now = new Date().toISOString();
   const ing = (id, name) => ({ id, name, unit: 'g', stock_qty: 500, stock_status: 'known', shelf_life_days: 300, category: 'Vegetables', aliases: [], unit_conversions: [], purchased_at: now, last_updated: now });
   db = {
@@ -55,6 +55,16 @@ globalThis.fetch = async (input, init = {}) => {
     Object.assign(dish, { status: 'In Fridge', stored_at: log.stored_at });
     db.cook_history = db.cook_history.filter(h => h !== log);
     return reply({ success: true });
+  }
+  if (table === 'fd_revert_dish') {
+    const dish = db.dishes.find(d => d.id === body.p_dish_id), from = dish.status;
+    reverts.push([from, body.p_restore_stock]);
+    if (from === 'In Fridge') Object.assign(dish, { status: 'Cooked', stored_at: null });
+    else {
+      if (body.p_restore_stock) for (const e of dish.last_cook_deductions.ingredients) db.ingredients.find(i => i.id === e.ingredient_id).stock_qty += e.qty_deducted;
+      Object.assign(dish, { status: 'Planned', last_cook_deductions: null });
+    }
+    return reply({ from_status: from, to_status: dish.status });
   }
   if (table === 'fd_buy_ingredient') {
     const ing = db.ingredients.find(i => i.id === body.p_ingredient_id);
@@ -305,7 +315,24 @@ try {
   assert.deepEqual([garlic().has_reminder, due(), requests.includes('PATCH ingredients')], [undefined, undefined, false]);
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open; the old Not Planned spelling is read as Not planned; reminders set on Ingredients reach Shop and restart after a purchase.');
+  // Revert: Fridge → Cooked moves the dish at once; only Cooked → Planned asks
+  // about stock, and the answer decides whether the cooked amounts come back.
+  for (const [answer, restored, stock] of [['Yes, restore stock', true, 537], ['No, just change status', false, 500]]) {
+    inFridge(); await openFridge(); await click('Revert');
+    await until(() => db.dishes[0].status === 'Cooked' && text().includes('In Fridge → Cooked'), 'the move to Cooked');
+    assert.ok(!text().includes('Restore ingredient stock?'), 'no stock question from the fridge');
+    assert.deepEqual([reverts, garlic().stock_qty], [[['In Fridge', false]], 500]);
+    await click('🗂️'); await click('Revert');
+    await until(() => text().includes('Restore ingredient stock?'), 'the stock question');
+    assert.equal(db.dishes[0].status, 'Cooked', 'nothing moves before the answer');
+    await click('Cancel'); assert.equal(reverts.length, 1, 'Cancel changes nothing');
+    await click('Revert'); await click(answer);
+    await until(() => db.dishes[0].status === 'Planned', 'the move to Planned');
+    assert.deepEqual([reverts[1], garlic().stock_qty], [['Cooked', restored], stock], answer);
+    closeApp();
+  }
+
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open; the old Not Planned spelling is read as Not planned; reminders set on Ingredients reach Shop and restart after a purchase; Revert asks about stock only from Cooked to Planned.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();
