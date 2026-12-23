@@ -1,7 +1,7 @@
 // The real App against an in-memory backend (global fetch): an edit form
 // opened during the Undo window must not drop the hidden ingredient, and a
 // delete cut off by closing the page is finished on the next open. Also Undo
-// after Eaten and Wasted.
+// after Eaten and Wasted, and dishes stored with the old 'Not Planned' spelling.
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createServer } from 'vite';
@@ -230,7 +230,28 @@ try {
   assert.ok(!find('Undo') && db.cook_history.length === 1, 'undoing the delete does not bring the older Undo back');
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
+  // Rows with the old 'Not Planned' spelling sort, count and select like
+  // 'Not planned' ones, and looking at them writes nothing.
+  reset();
+  db.dishes = [['Miso rolls', 'Not Planned', 2], ['Toast', 'Not planned', 3], ['Egg fry', 'Not Planned', 4], ['Old curry', 'Cooked', 1], ['Soup', 'Planned', 5]]
+    .map(([name, status, priority]) => ({ id: name, name, status, priority }));
+  await openApp('dish'); await click('🗂️');
+  const order = tree.root.findAllByType('h3').map(textOf).map(t => t.replace(/^\S+ /, ''));
+  assert.deepEqual(order, ['Soup', 'Miso rolls', 'Toast', 'Egg fry', 'Old curry']);
+  assert.ok(!text().includes('Not Planned'));
+  await click('Manage'); await until(() => text().includes('Manage Dish Status'), 'Manage dishes');
+  await until(() => text().includes('Not planned: 3'), 'all three in the Not planned count');
+  assert.deepEqual(requests, []);
+  assert.equal(db.dishes.filter(d => d.status === 'Not Planned').length, 2, 'the stored rows are untouched');
+  // The saved row comes back with the old spelling after an unrelated edit.
+  closeApp(); await openApp('dish'); await click('Edit dish'); await until(formOpen, 'the dish form');
+  await act(async () => { tree.root.findByType('form').findAllByType('input')[0].props.onChange({ target: { value: 'Miso pork rolls' } }); });
+  await submit(); await until(() => !formOpen(), 'the dish to save');
+  assert.ok(db.dishes.some(d => d.name === 'Miso pork rolls' && d.status === 'Not Planned'));
+  assert.ok(text().includes('Miso pork rolls') && !text().includes('Not Planned'));
+  closeApp();
+
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open; the old Not Planned spelling is read as Not planned.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();
