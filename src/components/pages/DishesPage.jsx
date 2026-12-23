@@ -17,6 +17,8 @@ import { getDishTypeEmoji, getCountryFlag, getIngredientEmoji } from '../../conf
 import RevertPopup, { canRevert } from '../ui/RevertPopup.jsx';
 import UndoToast from '../ui/UndoToast.jsx';
 import { useBusy, Spinner } from '../ui/Busy.jsx';
+import Sheet from '../ui/Sheet.jsx';
+import { missingCount, missingLines } from '../../engines/missingItems.js';
 
 const STATUSES = ['Not planned', 'Planned', 'In Progress'];
 const STATUS_STYLES = {
@@ -59,7 +61,7 @@ function formatHaveNeed(have, haveUnit, need, needUnit) {
 function StockList({ rows, compact }) {
   if (!rows.length) return <p className="mt-2 text-xs text-warm-gray">No ingredients linked</p>;
   return (
-    <ul className={`mt-2 space-y-0.5 ${compact ? 'text-[11px]' : 'text-xs'}`} aria-label="Stock for this dish">
+    <ul className={`mt-2 space-y-0.5 ${compact ? 'text-xs' : 'text-xs'}`} aria-label="Stock for this dish">
       {rows.map(r => (
         <li key={r.key} className={`flex items-center gap-1.5 ${r.missing ? 'text-tomato' : 'text-charcoal/80'}`}>
           <span className="shrink-0" aria-label={r.missing ? 'Not enough' : 'Enough'}>{r.missing ? '❌' : '✅'}</span>
@@ -86,13 +88,44 @@ function CompletenessRing({ percent, size = 40, stroke = 4 }) {
         <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke}
           strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" className="transition-all duration-500" />
       </svg>
-      <span className="absolute text-[10px] font-bold" style={{ color }}>{percent}%</span>
+      <span className="absolute text-xs font-bold" style={{ color }}>{percent}%</span>
     </div>
   );
 }
 
+// ─── Cook button: says what is missing instead of being dead ───
+function CookButton({ dish, grid, saving, onCook, onShowMissing }) {
+  const av = dish._availability || {};
+  const count = missingCount(av);
+  const label = saving ? 'Saving…' : av.canCook ? '✅ Cook' : count ? `Need ${count} more` : 'Cook';
+  return (
+    <button onClick={() => (av.canCook ? onCook(dish) : onShowMissing(dish))} disabled={saving}
+      className={`${grid ? 'basis-full px-2 py-1 rounded-full bg-white/70 font-semibold' : 'flex-1 py-1.5 rounded font-medium'} text-sm whitespace-nowrap disabled:opacity-60 ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-warm-gray bg-light-gray/30'}`}>
+      {label}
+    </button>
+  );
+}
+
+function MissingSheet({ dish, onClose }) {
+  const av = dish._availability || {};
+  const lines = missingLines(av);
+  return (
+    <Sheet label={`Missing for ${dish.name}`} onClose={onClose}>
+      <h3 className="font-semibold text-base text-charcoal mb-2">{dish.name}: what's missing</h3>
+      {lines.length ? (
+        <ul className="space-y-1.5 text-sm text-charcoal">{lines.map((line, i) => <li key={i}>❌ {line}</li>)}</ul>
+      ) : (
+        <p className="text-sm text-warm-gray">
+          {av.invalidScale ? 'Set a valid recipe batch size.' : 'No ingredients are linked to this dish yet.'}
+        </p>
+      )}
+      <button onClick={onClose} className="w-full mt-4 py-2 rounded-lg border text-sm font-medium">Close</button>
+    </Sheet>
+  );
+}
+
 // ─── Dish Card (shared across tabs) ───
-function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip, showStatusDropdown, hideCountryChip, showCook, showStoreInFridge, showMarkEaten, showUnplan, onCook, onQuickStatus, onEdit, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
+function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip, showStatusDropdown, hideCountryChip, showCook, showStoreInFridge, showMarkEaten, showUnplan, onShowMissing, onCook, onQuickStatus, onEdit, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
   const [dropOpen, setDropOpen] = useState(false);
   const [eatenOpen, setEatenOpen] = useState(false);
   const [eatenNotes, setEatenNotes] = useState('');
@@ -160,7 +193,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
             {showStatusChip && showStatusDropdown && !isCooked && !isInFridge ? (
               <div className="relative" ref={dropOpen ? dropRef : null}>
                 <button onClick={() => setDropOpen(!dropOpen)} disabled={statusSaving}
-                  className={`disabled:opacity-60 ${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium cursor-pointer hover:ring-2 hover:ring-terracotta/30 ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>
+                  className={`disabled:opacity-60 ${isGrid ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium cursor-pointer hover:ring-2 hover:ring-terracotta/30 ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>
                   {d.status} ▾
                 </button>
                 {dropOpen && (
@@ -175,23 +208,23 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
                 )}
               </div>
             ) : showStatusChip ? (
-              <span className={`${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>{d.status}</span>
+              <span className={`${isGrid ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>{d.status}</span>
             ) : null}
-            {d.country && !hideCountryChip && <span className={`${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-light-gray/30`}>{getCountryFlag(d.country)} {d.country}</span>}
+            {d.country && !hideCountryChip && <span className={`${isGrid ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-light-gray/30`}>{getCountryFlag(d.country)} {d.country}</span>}
             {/* Phase D: why this dish was raised, and expired items to check */}
             {!isCooked && !isInFridge && d._priorityBoost?.length > 0 && (() => {
               const b = d._priorityBoost[0];
               const more = d._priorityBoost.length - 1;
               return (
                 <span
-                  className={`${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-tomato/10 text-tomato font-medium max-w-full truncate`}
+                  className={`${isGrid ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-tomato/10 text-tomato font-medium max-w-full truncate`}
                   title={`Priority raised from ${PRIORITY_COLORS[priorityVariant(d._manualPriority)].label} — ${d._priorityBoost.map(x => `${x.name}: ${x.daysRemaining === 0 ? 'today' : x.daysRemaining + 'd left'}`).join(', ')}`}
                 >⬆ {b.name} · {b.daysRemaining === 0 ? 'today' : b.daysRemaining === 1 ? '1 day left' : `${b.daysRemaining} days left`}{more > 0 ? ` +${more}` : ''}</span>
               );
             })()}
             {!isCooked && !isInFridge && d._expiredIngredients?.length > 0 && (
               <span
-                className={`${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-butter/40 text-yellow-800 font-medium max-w-full truncate`}
+                className={`${isGrid ? 'text-xs px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full bg-butter/40 text-yellow-800 font-medium max-w-full truncate`}
                 title={`Expired: ${d._expiredIngredients.map(x => x.name).join(', ')} — check before cooking`}
               >⚠️ {d._expiredIngredients[0].name} expired{d._expiredIngredients.length > 1 ? ` +${d._expiredIngredients.length - 1}` : ''}</span>
             )}
@@ -217,21 +250,15 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
       )}
 
       {/* Actions — grid: labelled main action + icon pills; list: labelled buttons */}
-      <div className={`flex ${isGrid ? 'gap-1' : 'gap-1'} mt-3 pt-3 border-t border-charcoal/10 items-center`}>
+      <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-charcoal/10 items-center">
         {showCook && !isCooked && !isInFridge && (
-          isGrid
-            ? <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving} title={av.canCook ? 'Cook' : 'Missing ingredients'}
-                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>{cookSaving ? 'Saving…' : '✅ Cook'}</button>
-            : <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving}
-                className={`flex-1 py-1.5 rounded text-sm font-medium ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>
-                {cookSaving ? 'Saving…' : av.canCook ? '✅ Cook' : 'Cook'}
-              </button>
+          <CookButton dish={d} grid={isGrid} saving={cookSaving} onCook={onCook} onShowMissing={onShowMissing} />
         )}
         {/* Cooked tab: Store in Fridge */}
         {showStoreInFridge && isCooked && (
           isGrid
             ? <button onClick={() => onStoreInFridge(d)} disabled={fridgeSaving} title="Store in fridge"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-cyan-700 hover:bg-cyan-50">{fridgeSaving ? 'Saving…' : '🧊 Fridge'}</button>
+                className="basis-full px-2 py-1 rounded-full text-sm font-semibold bg-white/70 whitespace-nowrap text-cyan-700 hover:bg-cyan-50">{fridgeSaving ? 'Saving…' : '🧊 Fridge'}</button>
             : <button onClick={() => onStoreInFridge(d)} disabled={fridgeSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-cyan-700 hover:bg-cyan-50">
                 {fridgeSaving ? 'Saving…' : '🧊 Store in Fridge'}
@@ -241,7 +268,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
         {showMarkEaten && isInFridge && !eatenOpen && (
           isGrid
             ? <button onClick={() => setEatenOpen(true)} disabled={eatenSaving} title="Mark as eaten"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-terracotta hover:bg-terracotta/10">{eatenSaving ? 'Saving…' : '✅ Eaten'}</button>
+                className="basis-full px-2 py-1 rounded-full text-sm font-semibold bg-white/70 whitespace-nowrap text-terracotta hover:bg-terracotta/10">{eatenSaving ? 'Saving…' : '✅ Eaten'}</button>
             : <button onClick={() => setEatenOpen(true)} disabled={eatenSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-terracotta hover:bg-terracotta/10">
                 {eatenSaving ? 'Saving…' : '✅ Eaten'}
@@ -251,7 +278,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
         {showMarkEaten && isInFridge && !eatenOpen && (
           isGrid
             ? <button onClick={() => onMarkWasted(d)} disabled={eatenSaving} title="Wasted" aria-label="Wasted"
-                className="px-2 py-1 rounded-full text-xs bg-white/70 text-tomato hover:bg-tomato/10">{eatenSaving ? <Spinner /> : '🗑️'}</button>
+                className="flex-1 min-w-[40px] px-2 py-1 rounded-full text-sm bg-white/70 text-tomato hover:bg-tomato/10">{eatenSaving ? <Spinner /> : '🗑️'}</button>
             : <button onClick={() => onMarkWasted(d)} disabled={eatenSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-tomato hover:bg-tomato/10">
                 {eatenSaving ? 'Saving…' : '🗑️ Wasted'}
@@ -261,24 +288,18 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
         {!showCook && !showStoreInFridge && !showMarkEaten && !isCooked && !isInFridge && d.status !== 'In Progress' && (
           isGrid
             ? <button onClick={() => onQuickStatus(d, 'In Progress')} disabled={statusSaving} title="Move to In Progress"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-amber-700 hover:bg-amber-50">{statusSaving ? 'Saving…' : '🔥 Start'}</button>
+                className="basis-full px-2 py-1 rounded-full text-sm font-semibold bg-white/70 whitespace-nowrap text-amber-700 hover:bg-amber-50">{statusSaving ? 'Saving…' : '🔥 Start'}</button>
             : <button onClick={() => onQuickStatus(d, 'In Progress')} disabled={statusSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-amber-600 hover:bg-amber-50">
                 {statusSaving ? 'Saving…' : '🔥 Start'}
               </button>
         )}
         {!showCook && !showStoreInFridge && !showMarkEaten && !isCooked && !isInFridge && d.status === 'In Progress' && (
-          isGrid
-            ? <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving} title={av.canCook ? 'Cook' : 'Missing ingredients'}
-                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>{cookSaving ? 'Saving…' : '✅ Cook'}</button>
-            : <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving}
-                className={`flex-1 py-1.5 rounded text-sm font-medium ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>
-                {cookSaving ? 'Saving…' : '✅ Cook'}
-              </button>
+          <CookButton dish={d} grid={isGrid} saving={cookSaving} onCook={onCook} onShowMissing={onShowMissing} />
         )}
         {/* Recipe button */}
         <button onClick={() => onRecipe(d)}
-          className={`${isGrid ? 'shrink-0 px-2 py-1 rounded-full bg-white/70' : 'p-1.5 rounded'} hover:bg-terracotta/10 ${hasRecipe ? 'text-terracotta' : 'text-warm-gray'}`}
+          className={`${isGrid ? 'flex-1 min-w-[40px] flex justify-center items-center px-2 py-1 rounded-full bg-white/70' : 'p-1.5 rounded'} hover:bg-terracotta/10 ${hasRecipe ? 'text-terracotta' : 'text-warm-gray'}`}
           title={hasRecipe ? 'View recipe' : 'Add recipe'} aria-label="Recipe">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
@@ -287,7 +308,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onEdit(d); }}
-          className={`${isGrid ? 'shrink-0 px-2 py-1 rounded-full bg-white/70' : 'px-2.5 py-1.5 rounded'} text-sm font-medium text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal flex items-center gap-1`}
+          className={`${isGrid ? 'flex-1 min-w-[40px] flex justify-center items-center px-2 py-1 rounded-full bg-white/70' : 'px-2.5 py-1.5 rounded flex items-center'} text-sm font-medium text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal gap-1`}
           title="Edit dish"
           aria-label="Edit dish"
         ><EditIcon />{!isGrid && ' Edit'}</button>
@@ -299,20 +320,20 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
                 disabled={revertSaving}
                 onClick={(e) => { e.stopPropagation(); onRevert(d); }}
                 title="Revert one step back" aria-label="Revert"
-                className="shrink-0 px-2 py-1 rounded-full bg-white/70 text-xs font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal"
+                className="flex-1 min-w-[40px] px-2 py-1 rounded-full bg-white/70 text-sm font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal"
               >{revertSaving ? <Spinner /> : '↩'}</button>
             : <button
                 type="button"
                 disabled={revertSaving}
                 onClick={(e) => { e.stopPropagation(); onRevert(d); }}
                 title="Revert one step back" aria-label="Revert"
-                className="px-2.5 py-1.5 rounded text-xs font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded text-sm font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal flex items-center gap-1"
               >{revertSaving ? 'Saving…' : '↩ Revert'}</button>
         )}
       </div>
       {showUnplan && (d.status === 'Planned' || d.status === 'In Progress') && (
         <button type="button" onClick={() => onQuickStatus(d, 'Not planned')} disabled={statusSaving}
-          className={`w-full mt-1 font-semibold text-charcoal/70 bg-white/70 hover:bg-light-gray/30 disabled:opacity-60 ${isGrid ? 'px-2 py-1 rounded-full text-xs' : 'py-1.5 rounded text-sm'}`}
+          className={`w-full mt-2 font-semibold text-charcoal/70 bg-white/70 hover:bg-light-gray/30 disabled:opacity-60 ${isGrid ? 'px-2 py-1 rounded-full text-sm' : 'py-1.5 rounded text-sm'}`}
         >{statusSaving ? 'Saving…' : '⏸️ Unplan'}</button>
       )}
     </div>
@@ -323,6 +344,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
 export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingredients = [], intermediates = [], onAdd, onEdit, onCook, onQuickStatus, onManage, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
   // ▶ Phase C1: dish currently pending a Revert confirmation (or null).
   const [reverting, setReverting] = useState(null);
+  const [missingFor, setMissingFor] = useState(null); // dish id whose missing list is open
   const handleConfirmRevert = (restoreStock) => {
     const d = reverting;
     setReverting(null);
@@ -526,46 +548,46 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
   return (
     <div className="min-h-screen bg-cream pb-24">
       <header className="bg-white border-b sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+        <div className="max-w-4xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-2">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-terracotta/10 flex items-center justify-center text-terracotta"><DishIcon /></div>
+            <div className="hidden sm:flex w-10 h-10 rounded-xl bg-terracotta/10 items-center justify-center text-terracotta"><DishIcon /></div>
             <div>
               <h1 className="font-semibold text-xl">Dishes</h1>
               <p className="text-sm text-warm-gray">{filtered.length} shown</p>
             </div>
           </div>
           <div className="flex gap-2 items-center">
-            <div className="flex rounded-lg border overflow-hidden" role="group" aria-label="Layout">
+            <div className="flex gap-2" role="group" aria-label="Layout">
               <button
                 onClick={() => setLayout('grid')}
                 disabled={stockActive}
-                className={`px-2.5 py-2 text-sm font-medium ${viewLayout === 'grid' ? 'bg-terracotta text-white' : 'bg-white text-warm-gray hover:bg-cream'} disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}
+                className={`min-w-[40px] px-2.5 py-2 rounded-lg border text-sm font-medium ${viewLayout === 'grid' ? 'bg-terracotta text-white' : 'bg-white text-warm-gray hover:bg-cream'} disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white`}
                 title={stockActive ? 'Grid view — turn off Stock to use it' : 'Grid view'} aria-label="Grid view" aria-pressed={viewLayout === 'grid'}
               >⊞</button>
               <button
                 onClick={() => setLayout('list')}
-                className={`px-2.5 py-2 text-sm font-medium border-l ${viewLayout === 'list' ? 'bg-terracotta text-white' : 'bg-white text-warm-gray hover:bg-cream'}`}
+                className={`min-w-[40px] px-2.5 py-2 rounded-lg border text-sm font-medium border-l ${viewLayout === 'list' ? 'bg-terracotta text-white' : 'bg-white text-warm-gray hover:bg-cream'}`}
                 title="List view" aria-label="List view" aria-pressed={viewLayout === 'list'}
               >≡</button>
             </div>
             <button onClick={onManage} className="px-3 py-2 rounded-lg border text-sm font-medium text-warm-gray hover:bg-cream">📋 Manage</button>
-            <button onClick={onAdd} className="p-2.5 rounded-lg bg-terracotta text-white"><PlusIcon /></button>
+            <button onClick={onAdd} aria-label="Add dish" className="min-w-[40px] p-2.5 rounded-lg bg-terracotta text-white"><PlusIcon /></button>
           </div>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-4 py-4">
         {/* Tab bar */}
-        <div className="grid grid-cols-4 gap-1.5 mb-3" role="group" aria-label="Dish views">
+        <div className="grid grid-cols-4 gap-2 mb-3" role="group" aria-label="Dish views">
           {tabs.map(t => (
             <button key={t.key} onClick={() => { setTab(t.key); setMinCompleteness(0); }} title={t.title}
               aria-pressed={visibleTab === t.key}
-              className={`min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap flex flex-col items-center justify-center gap-0.5 ${
+              className={`min-w-0 min-h-[44px] px-1 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap flex flex-col items-center justify-center gap-0.5 ${
                 visibleTab === t.key ? 'bg-terracotta text-white' : 'bg-white text-warm-gray border'
               }`}>
               <span aria-hidden="true">{t.icon}</span>
               <span className="flex items-center gap-1">{t.label}
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${visibleTab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span></span>
+              <span className={`text-xs px-1.5 py-0.5 rounded-full ${visibleTab === t.key ? 'bg-white/20' : 'bg-cream'}`}>{t.count}</span></span>
             </button>
           ))}
         </div>
@@ -574,7 +596,7 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
         {visibleTab === 'planner' && (
           <div className="flex gap-1.5 mb-3">
             <button onClick={() => { setPlannedOnly(!plannedOnly); setMinCompleteness(0); }} aria-pressed={plannedOnly}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium border ${plannedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
+              className={`text-sm px-3 py-1.5 rounded-full font-medium border ${plannedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
               📋 Planned only <span className="opacity-80">({counts.planned})</span>
             </button>
           </div>
@@ -582,7 +604,7 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
         {visibleTab === 'all' && (
           <div className="flex gap-1.5 mb-3">
             <button onClick={() => setCookedOnly(!cookedOnly)} aria-pressed={cookedOnly}
-              className={`text-xs px-3 py-1.5 rounded-full font-medium border ${cookedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
+              className={`text-sm px-3 py-1.5 rounded-full font-medium border ${cookedOnly ? 'bg-terracotta text-white border-terracotta' : 'bg-white text-warm-gray'}`}>
               ✅ Cooked <span className="opacity-80">({counts.cooked})</span>
             </button>
           </div>
@@ -629,15 +651,15 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
                   >
                     Filters
                     {activeCount > 0 && (
-                      <span className={`text-[10px] px-1.5 rounded-full ${filtersOpen ? 'bg-white/30' : 'bg-terracotta text-white'}`}>{activeCount}</span>
+                      <span className={`text-xs px-1.5 rounded-full ${filtersOpen ? 'bg-white/30' : 'bg-terracotta text-white'}`}>{activeCount}</span>
                     )}
-                    <span className={`text-[10px] transition-transform ${filtersOpen ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
+                    <span className={`text-xs transition-transform ${filtersOpen ? 'rotate-180' : ''}`} aria-hidden="true">▾</span>
                   </button>
                 )}
               </div>
 
               {/* One-line summary + priority colour key */}
-              <div className="flex items-center justify-between gap-3 mb-3 text-[11px] text-warm-gray">
+              <div className="flex items-center justify-between gap-3 mb-3 text-xs text-warm-gray">
                 {tab === 'planner' && plannerStats ? (
                   <span>
                     <span className="font-semibold text-sage">{plannerStats.ready} ready</span>
@@ -720,6 +742,7 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
                 showStoreInFridge={tab === 'cooked' || tab === 'all'}
                 showMarkEaten={tab === 'fridge' || tab === 'all'}
                 onCook={onCook}
+                onShowMissing={dish => setMissingFor(dish.id)}
                 onQuickStatus={changeStatus}
                 onEdit={onEdit}
                 onRecipe={onRecipe}
@@ -733,6 +756,9 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
         )}
       </main>
 
+      {missingFor && dishes.some(d => d.id === missingFor) && (
+        <MissingSheet dish={dishes.find(d => d.id === missingFor)} onClose={() => setMissingFor(null)} />
+      )}
       {reverting && (
         <RevertPopup
           dish={reverting}

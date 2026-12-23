@@ -110,7 +110,7 @@ export default function BuyDialog({ ingredient, suggestedQty, onBuy, onCancel })
       </div>
 
       {stockStatus(ingredient) !== 'known' && <p className="text-sm text-warm-gray">This records your purchase. Edit the ingredient and measure the total stock before cooking or calculating how much to buy.</p>}
-      <div className="flex gap-3">
+      <div className="sheet-actions">
         <button onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
         <button onClick={handleBuy} disabled={qty <= 0 || saving} className={`flex-1 py-2 rounded-lg text-white disabled:opacity-60 ${qty > 0 ? 'bg-terracotta' : 'bg-light-gray cursor-not-allowed'}`}>{saving ? 'Saving…' : 'Buy'}</button>
       </div>

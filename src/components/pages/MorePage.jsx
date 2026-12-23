@@ -26,7 +26,7 @@ export default function MorePage({ onOpen }) {
         </div>
       </header>
       <main className="max-w-4xl mx-auto px-4 py-4">
-        <ul className="bg-white rounded-xl border divide-y">
+        <ul className="bg-white rounded-xl border divide-y space-y-2">
           {MORE_ITEMS.map(item => (
             <li key={item.key}>
               <button onClick={() => onOpen(item.key)} className="w-full min-h-[56px] flex items-center gap-3 px-4 py-3 text-left hover:bg-cream">

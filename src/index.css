@@ -24,3 +24,26 @@ body {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Thumb-sized controls everywhere. */
+button, select, [role="button"] { min-height: 40px; }
+
+@layer components {
+  /* Dialogs: from the bottom under 640px, centred above that. */
+  .sheet-wrap { @apply fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4; }
+  .sheet-panel { @apply w-full max-h-[90vh] rounded-t-2xl sm:rounded-2xl; }
+  .sheet-pad { padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+  /* Cancel / Save stay in view while a long form scrolls. */
+  .sheet-actions {
+    position: sticky; bottom: 0; z-index: 5; background: white; border-top-width: 1px;
+    display: flex; gap: 0.75rem; margin: 0 -1.5rem calc(-1rem - env(safe-area-inset-bottom));
+    padding: 0.75rem 1.5rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  /* Toasts sit just above the bottom bar. */
+  .toast-dock { position: fixed; left: 50%; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 2rem);
+    bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+/* When two toasts are up at once, stack them. */
+body:has([data-toast="page"]) [data-toast="app"] { bottom: calc(9rem + env(safe-area-inset-bottom)); }
+body:has([data-toast="page"], [data-toast="app"]) [data-toast="note"] { bottom: calc(9rem + env(safe-area-inset-bottom)); }
+body:has([data-toast="page"]):has([data-toast="app"]) [data-toast="note"] { bottom: calc(13rem + env(safe-area-inset-bottom)); }

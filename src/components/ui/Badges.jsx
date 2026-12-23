@@ -37,7 +37,7 @@ export function InheritedPriorityBadge({ priority }) {
   }[priority] || 'bg-light-gray/30 text-warm-gray';
   const l = { 1: 'Urgent', 2: 'High', 3: 'Normal', 4: 'Low', 5: 'Someday' }[priority] || 'Normal';
   return (
-    <span title="Priority from the dishes that use it" className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${c}`}>
+    <span title="Priority from the dishes that use it" className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${c}`}>
       {l}
     </span>
   );

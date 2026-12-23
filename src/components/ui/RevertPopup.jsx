@@ -31,9 +31,9 @@ export default function RevertPopup({ dish, onConfirm, onCancel }) {
   const stockAffecting = from === 'Cooked' || from === 'In Fridge';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="sheet-wrap">
       <div className="absolute inset-0 bg-charcoal/50" onClick={onCancel} />
-      <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-lg fade px-5 py-5">
+      <div className="sheet-panel relative sm:max-w-sm overflow-y-auto bg-white shadow-lg fade px-5 pt-5 sheet-pad">
         <h3 className="text-base font-semibold text-charcoal text-center">
           Revert {dish.name}?
         </h3>

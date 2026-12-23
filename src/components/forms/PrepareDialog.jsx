@@ -50,7 +50,7 @@ export default function PrepareDialog({ intermediate, intIngredients, ingredient
 
       {!canPrepare && <p className="text-sm text-tomato text-center">⚠ Insufficient ingredients for {units} {intermediate.unit}</p>}
 
-      <div className="flex gap-3">
+      <div className="sheet-actions">
         <button onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
         <button onClick={() => canPrepare && onPrepare(units)} disabled={!canPrepare || saving} className={`flex-1 py-2 rounded-lg text-white disabled:opacity-60 ${canPrepare ? 'bg-purple' : 'bg-light-gray cursor-not-allowed'}`}>{saving ? 'Saving…' : 'Prepare'}</button>
       </div>

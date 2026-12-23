@@ -71,9 +71,9 @@ export default function IngredientPicker({ ingredients, onClose, onConfirm, init
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ backdropFilter: 'blur(4px)' }}>
+    <div className="sheet-wrap" style={{ backdropFilter: 'blur(4px)' }}>
       <div className="absolute inset-0 bg-charcoal/50" onClick={onClose} />
-      <div className="relative w-full max-w-xl bg-cream rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden fade">
+      <div className="sheet-panel relative sm:max-w-xl bg-cream shadow-xl flex flex-col overflow-hidden fade">
 
         {/* Header */}
         <div className="px-5 pt-5 pb-3 border-b bg-cream">
@@ -95,7 +95,7 @@ export default function IngredientPicker({ ingredients, onClose, onConfirm, init
           </div>
 
           {/* Category tabs */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
             {categories.map(cat => {
               const isActive = activeCat === cat && !search;
               const cnt = selPerCat[cat] || 0;
@@ -110,7 +110,7 @@ export default function IngredientPicker({ ingredients, onClose, onConfirm, init
                   <span>{getCatEmoji(cat)}</span>
                   {cat}
                   {cnt > 0 && (
-                    <span className={`text-[10px] min-w-[16px] text-center px-1 rounded-full font-bold ${isActive ? 'bg-white/30 text-white' : 'bg-terracotta text-white'}`}>
+                    <span className={`text-xs min-w-[16px] text-center px-1 rounded-full font-bold ${isActive ? 'bg-white/30 text-white' : 'bg-terracotta text-white'}`}>
                       {cnt}
                     </span>
                   )}
@@ -160,8 +160,8 @@ export default function IngredientPicker({ ingredients, onClose, onConfirm, init
                     </div>
                     <div className="text-xs text-warm-gray flex items-center gap-1.5 mt-0.5">
                       Stock: <span>{stockLabel(ing)}</span>
-                      {ing._spoilage?.status === 'NearExpiry' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-butter/40 text-yellow-700">⚠ {ing._spoilage.daysRemaining}d</span>}
-                      {ing._spoilage?.status === 'Expired' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-tomato/10 text-tomato">Expired</span>}
+                      {ing._spoilage?.status === 'NearExpiry' && <span className="text-xs px-1.5 py-0.5 rounded bg-butter/40 text-yellow-700">⚠ {ing._spoilage.daysRemaining}d</span>}
+                      {ing._spoilage?.status === 'Expired' && <span className="text-xs px-1.5 py-0.5 rounded bg-tomato/10 text-tomato">Expired</span>}
                     </div>
                   </div>
 
@@ -191,11 +191,11 @@ export default function IngredientPicker({ ingredients, onClose, onConfirm, init
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t bg-white flex justify-between items-center">
+        <div className="px-5 pt-3 border-t bg-white flex justify-between items-center gap-2" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
           <div>
             <span className="text-sm font-semibold text-charcoal">{count} selected</span>
             {count > 0 && (
-              <div className="text-[11px] text-warm-gray mt-0.5">
+              <div className="text-xs text-warm-gray mt-0.5">
                 {Object.entries(selPerCat).map(([cat, n]) => `${getCatEmoji(cat)}${n}`).join('  ')}
               </div>
             )}

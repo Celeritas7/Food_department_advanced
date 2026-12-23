@@ -100,7 +100,7 @@ export default function IngredientForm({ initial, onSave, onCancel }) {
           className="w-full px-4 py-2 rounded-lg border text-lg"
         />
       </div>
-      <div className="flex gap-3 pt-4 border-t">
+      <div className="sheet-actions">
         <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
         <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-terracotta text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
       </div>
