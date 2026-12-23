@@ -25,6 +25,15 @@ try {
    assert.equal(Number(await scalar(`SELECT fd_stock_quantity(${qty},${unit ? `'${unit}'` : 'null'},'g','${JSON.stringify(ingredient.unit_conversions)}')`)), convertToStock(qty,unit,ingredient));
  }
  await reject("SELECT fd_stock_quantity(2,'cup','g','[]')", /Confirm conversion/);
+ // Undo after Eaten / Wasted returns the dish to the fridge as it was.
+ const leftover = await scalar("INSERT INTO food_department_dishes(name,status,stored_at,times_cooked) VALUES ('Leftover','In Fridge',now() - interval '2 days',3) RETURNING id");
+ const fridgeState = `SELECT status || '|' || stored_at::text || '|' || times_cooked FROM food_department_dishes WHERE id='${leftover}'`;
+ const beforeEaten = await scalar(fridgeState);
+ const eatenLog = (await scalar(`SELECT fd_mark_eaten('${leftover}','wasted')`)).history_id;
+ await reject(`SELECT fd_revert_dish('${leftover}',false)`, /fd_undo_eaten/);
+ await db.query(`SELECT fd_undo_eaten('${eatenLog}')`);
+ assert.equal(await scalar(fridgeState), beforeEaten);
+ assert.equal(Number(await scalar(`SELECT count(*) FROM food_department_cook_history WHERE id='${eatenLog}'`)), 0);
  await reject("SELECT fd_stock_quantity('NaN','g','g','[]')", /finite/);
  await reject(`UPDATE food_department_ingredients SET unit_conversions='[{"unit":"cup","stock_qty":20,"confirmed":false}]' WHERE id='${id}'`, /confirmation/);
  const dish = await scalar("INSERT INTO food_department_dishes(name,status) VALUES ('Cake','In Progress') RETURNING id");

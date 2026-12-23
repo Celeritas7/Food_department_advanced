@@ -1,6 +1,7 @@
 // The real App against an in-memory backend (global fetch): an edit form
 // opened during the Undo window must not drop the hidden ingredient, and a
-// delete cut off by closing the page is finished on the next open.
+// delete cut off by closing the page is finished on the next open. Also Undo
+// after Eaten and Wasted.
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createServer } from 'vite';
@@ -24,7 +25,7 @@ const reset = () => {
     intermediates: [{ id: 'dashi', name: 'Dashi', unit: 'portions', stock_qty: 1, category: '' }],
     dish_ingredients: ['gar', 'oni'].map(id => ({ id: 'd' + id, dish_id: 'rice', ingredient_id: id, qty: 10, recipe_unit: 'g' })),
     intermediate_ingredients: ['gar', 'oni'].map(id => ({ id: 'i' + id, intermediate_id: 'dashi', ingredient_id: id, qty_per_unit: 10, recipe_unit: 'g' })),
-    dish_intermediates: [], general_shopping: [],
+    cook_history: [], dish_intermediates: [], general_shopping: [],
   };
 };
 const has = (table, id) => db[table].some(r => r.ingredient_id === id);
@@ -40,6 +41,19 @@ globalThis.fetch = async (input, init = {}) => {
     return true;
   });
   const body = init.body ? JSON.parse(init.body) : null;
+  if (table === 'fd_mark_eaten') {
+    const dish = db.dishes.find(d => d.id === body.p_dish_id), id = 'h' + requests.length;
+    db.cook_history.push({ id, dish_id: dish.id, stored_at: dish.stored_at, notes: body.p_notes });
+    Object.assign(dish, { status: 'Not planned', stored_at: null });
+    return reply({ success: true, history_id: id });
+  }
+  if (table === 'fd_undo_eaten') {
+    const log = db.cook_history.find(h => h.id === body.p_history_id), dish = db.dishes.find(d => d.id === log?.dish_id);
+    if (dish?.status !== 'Not planned') return reply({ message: 'Dish has moved on since it was marked eaten; cannot undo' }, 400);
+    Object.assign(dish, { status: 'In Fridge', stored_at: log.stored_at });
+    db.cook_history = db.cook_history.filter(h => h !== log);
+    return reply({ success: true });
+  }
   if (method === 'DELETE') {
     if (dropDeletes) return new Promise(() => {});
     if (failDeletes) return reply({ message: 'network down' }, 400);
@@ -134,7 +148,38 @@ try {
   assert.deepEqual(requests, [], 'it is sent only once');
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
+  // Wasted and Eaten: Undo puts the dish back in the fridge and removes the log.
+  const storedAt = new Date(Date.now() - 2 * 86400000).toISOString();
+  const inFridge = () => { reset(); Object.assign(db.dishes[0], { status: 'In Fridge', stored_at: storedAt }); };
+  const openFridge = async () => { await openApp('dish'); await click('Fridge'); };
+  for (const [name, act1, message] of [
+    ['Wasted', () => click('Wasted'), 'Fried rice logged as wasted'],
+    ['Eaten', async () => { await click('Eaten'); await click('Confirm'); }, 'Fried rice marked eaten'],
+  ]) {
+    inFridge(); await openFridge(); await act1();
+    await until(() => text().includes(message) && find('Undo'), `${name}: the Undo toast`);
+    assert.equal(db.cook_history.length, 1);
+    await click('Undo'); await until(() => find('Wasted'), `${name}: the dish to come back`);
+    assert.deepEqual([db.dishes[0].status, db.dishes[0].stored_at, db.cook_history.length], ['In Fridge', storedAt, 0]);
+    assert.ok(!find('Undo'));
+    closeApp();
+  }
+  // From Today, then the dish is changed elsewhere: Undo says why it cannot run.
+  inFridge(); await openApp('today'); await click('✅ Eaten'); await until(() => find('Undo'), 'Undo on Today');
+  db.dishes[0].status = 'Planned';
+  await click('Undo'); await until(() => text().includes('Undo failed: Dish has moved on'), 'the reason');
+  closeApp();
+  // One Undo at a time, whichever came last.
+  inFridge(); await openApp('ing'); await deleteGarlic(); await click('Dishes'); await click('Fridge'); await click('Wasted');
+  await until(() => text().includes('logged as wasted') && !text().includes('Garlic deleted'), 'Wasted to replace the delete Undo');
+  assert.ok(requests.includes('DELETE ingredients'));
+  await click('Ingredients'); await click('Onion'); await click('Delete');
+  await until(() => text().includes('Onion deleted') && !text().includes('logged as wasted'), 'the delete to replace the Wasted Undo');
+  await click('Undo');
+  assert.ok(!find('Undo') && db.cook_history.length === 1, 'undoing the delete does not bring the older Undo back');
+  closeApp();
+
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();

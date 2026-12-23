@@ -365,10 +365,17 @@ export default function App() {
       } catch (err) { notify('Delete failed: ' + err.message); }
     });
   }));
-  const deleteLater = (kind, ids, name) => pending.schedule({
-    key: `${kind}:${ids.join(',')}`, kind, ids, label: `${name} deleted`,
-    commit: () => commitDelete({ kind, ids }),
-  });
+  const deleteLater = (kind, ids, name) => {
+    setEatenUndo(null);
+    pending.schedule({
+      key: `${kind}:${ids.join(',')}`, kind, ids, label: `${name} deleted`,
+      commit: () => commitDelete({ kind, ids }),
+    });
+  };
+  // Only one app-level Undo is offered at a time: the newest replaces the last.
+  const [eatenUndo, setEatenUndo] = useState(null); // { historyId, dish, message }
+  const dismissEatenUndo = useCallback(() => setEatenUndo(null), []);
+
   // Finish deletes left waiting when the page was last closed.
   useEffect(() => { pending.resume(commitDelete); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -526,16 +533,31 @@ export default function App() {
   });
 
   // Eaten and Wasted are the same database action, so they share one key.
-  const markEaten = (dish, notes, message, type) => lock.run(`eaten:${dish.id}`, async () => {
+  const markEaten = (dish, notes, message) => lock.run(`eaten:${dish.id}`, async () => {
     try {
-      await runAtomicMarkEaten(supabase, dish.id, notes);
+      const logged = await runAtomicMarkEaten(supabase, dish.id, notes);
       patchDish(dish.id, { status: 'Not planned', stored_at: null });
-      notify(message, type);
+      if (logged?.history_id) {
+        pending.flush(); // this Undo takes the place of a waiting delete's
+        setEatenUndo({ historyId: logged.history_id, dish, message });
+      } else notify(message, 'success');
       await refreshDishes();
     } catch (err) { notify(err.message); }
   });
-  const handleMarkEaten = (dish, notes) => markEaten(dish, notes, `${dish.name} marked eaten`, 'success');
-  const handleMarkWasted = (dish) => markEaten(dish, 'wasted', `${dish.name} logged as wasted`, 'warn');
+  const handleMarkEaten = (dish, notes) => markEaten(dish, notes, `${dish.name} marked eaten`);
+  const handleMarkWasted = (dish) => markEaten(dish, 'wasted', `${dish.name} logged as wasted`);
+  // Its own key: markEaten may still be re-reading when Undo is tapped.
+  const handleUndoEaten = ({ historyId, dish }) => {
+    setEatenUndo(null);
+    return lock.run(`undo-eaten:${historyId}`, async () => {
+      try {
+        await db.undoEaten(historyId);
+        patchDish(dish.id, { status: 'In Fridge', stored_at: dish.stored_at });
+        notify(`${dish.name} is back in the fridge`, 'success');
+        await refreshDishes();
+      } catch (err) { notify('Undo failed: ' + err.message); }
+    });
+  };
 
   // Phase C1 — one-step revert: Eaten → In Fridge → Cooked → Planned.
   // The atomic work (status flip, optional stock restore, times_cooked
@@ -706,9 +728,12 @@ export default function App() {
     };
   };
 
-  const undoDeleteToast = deletes.toast && (
+  const undoToast = deletes.toast ? (
     <UndoToast key={deletes.toast.key} dock="app" message={deletes.toast.label}
       onUndo={() => pending.undo(deletes.toast.key)} onDismiss={noop} />
+  ) : eatenUndo && (
+    <UndoToast key={eatenUndo.historyId} dock="app" message={eatenUndo.message}
+      onUndo={() => handleUndoEaten(eatenUndo)} onDismiss={dismissEatenUndo} />
   );
 
   // ─── Loading State ───────────────────────────────────
@@ -728,7 +753,7 @@ export default function App() {
     return (
       <div>
         {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
-        {undoDeleteToast}
+        {undoToast}
         <Suspense fallback={<PageLoading />}>
         <RecipePage
           dish={recipeDish}
@@ -806,7 +831,7 @@ export default function App() {
     <BusyContext.Provider value={isBusy}>
     <div>
       {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
-      {undoDeleteToast}
+      {undoToast}
 
       {/* Pages */}
       {page === 'today' && (
