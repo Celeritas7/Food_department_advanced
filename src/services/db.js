@@ -2,6 +2,7 @@ import fermentationApi from './fermentation.js';
 import { validateSupplies } from '../engines/supplies.js';
 import { recipeScale } from '../engines/scaling.js';
 import { normalizeUnit } from '../engines/pantry.js';
+import { normalizeDish } from '../engines/dishStatus.js';
 /**
  * Database Service — Supabase backend
  * Replaces Dexie (IndexedDB) with Supabase (PostgreSQL)
@@ -327,7 +328,8 @@ export async function deleteIntermediate(id) {
 // ─── DISHES ──────────────────────────────────────────────
 
 export async function fetchDishes() {
-  return readAll('food_department_dishes', q => q.order('priority', { ascending: true }));
+  const rows = await readAll('food_department_dishes', q => q.order('priority', { ascending: true }));
+  return rows.map(normalizeDish);
 }
 
 export async function addDish(dish) {
@@ -410,7 +412,7 @@ export async function updateDish(id, updates) {
       })));
   }
 
-  return data;
+  return normalizeDish(data);
 }
 
 // One request for any number of dishes (Manage dishes → bulk Apply).
@@ -719,5 +721,5 @@ export async function substituteDishIngredient(dishId, replacement) {
     p_note: replacement.note || null,
   });
   if (error) throw new Error(error.message || 'Substitution failed');
-  return data;
+  return data?.dish ? { ...data, dish: normalizeDish(data.dish) } : data;
 }
