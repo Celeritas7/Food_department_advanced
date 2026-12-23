@@ -12,6 +12,9 @@ import { computePriorityPropagation } from './engines/priorityPropagation.js';
 import { computeDynamicPriority } from './engines/dynamicPriority.js';
 import { runAtomicPrepare, runAtomicBuy, runAtomicStoreInFridge, runAtomicMarkEaten } from './engines/storageAtomicity.js';
 import { migratePage, MORE_PAGES, getUseSoonItems } from './engines/today.js';
+import { createActionLock } from './engines/actionLock.js';
+import { createTableRefresher } from './engines/tableRefresh.js';
+import { BusyContext } from './components/ui/Busy.jsx';
 
 // UI Components
 import Toast from './components/ui/Toast';
@@ -89,30 +92,52 @@ export default function App() {
   const notify = useCallback((msg, type = 'error') => setToast({ msg, type, key: Date.now() }), []);
 
   // ─── Data Loading ────────────────────────────────────
+  // Each table can be re-read on its own, so an action refreshes only what it
+  // changed. patch* are local edits: they stop a read that is already running
+  // from putting old rows back.
+  const [data] = useState(() => {
+    const refresher = createTableRefresher({
+      ingredients: { fetch: db.fetchIngredients, apply: setIngredients },
+      intermediates: { fetch: db.fetchIntermediates, apply: setIntermediates },
+      dishes: { fetch: db.fetchDishes, apply: setDishes },
+      dishIngs: { fetch: db.fetchDishIngredients, apply: setDishIngs },
+      dishInts: { fetch: db.fetchDishIntermediates, apply: setDishInts },
+      intIngs: { fetch: db.fetchIntermediateIngredients, apply: setIntIngs },
+      general: { fetch: db.getGeneralShoppingItems, apply: setGeneralShoppingItems },
+    });
+    const patch = (name, set) => update => { refresher.touch(name); set(update); };
+    return {
+      refresher,
+      patchIngredients: patch('ingredients', setIngredients),
+      patchIntermediates: patch('intermediates', setIntermediates),
+      patchDishes: patch('dishes', setDishes),
+      patchDishIngs: patch('dishIngs', setDishIngs),
+      patchDishInts: patch('dishInts', setDishInts),
+      patchGeneral: patch('general', setGeneralShoppingItems),
+    };
+  });
+  const { refresher, patchIngredients, patchIntermediates, patchDishes, patchDishIngs, patchDishInts, patchGeneral } = data;
+  const patchDish = (id, changes) => patchDishes(prev => prev.map(d => d.id === id ? { ...d, ...changes } : d));
+
+  // Used after a save: the save already succeeded, so a failed re-read is
+  // reported on its own and never as a failed action.
+  const refresh = useCallback(async (...names) => {
+    try { await refresher.refresh(names); }
+    catch (err) { notify('Could not refresh data: ' + err.message); }
+  }, [refresher, notify]);
+  const refreshDishes = () => refresh('dishes');
+  const refreshLinks = () => refresh('dishes', 'dishIngs', 'dishInts');
+  const refreshStock = () => refresh('ingredients', 'intermediates');
+
   const loadAll = useCallback(async () => {
     try {
-      const [ings, ints, dsh, di, dint, ii, gen] = await Promise.all([
-        db.fetchIngredients(),
-        db.fetchIntermediates(),
-        db.fetchDishes(),
-        db.fetchDishIngredients(),
-        db.fetchDishIntermediates(),
-        db.fetchIntermediateIngredients(),
-        db.getGeneralShoppingItems(),
-      ]);
-      setIngredients(ings);
-      setIntermediates(ints);
-      setDishes(dsh);
-      setDishIngs(di);
-      setDishInts(dint);
-      setIntIngs(ii);
-      setGeneralShoppingItems(gen);
+      const loaded = await refresher.refresh(['ingredients', 'intermediates', 'dishes', 'dishIngs', 'dishInts', 'intIngs', 'general']);
 
       // Restore recipeDish from saved ID after the first load only
       const pendingId = pendingRecipeDishIdRef.current;
-      if (pendingId) {
+      if (pendingId && loaded.dishes) {
         pendingRecipeDishIdRef.current = null;
-        const found = dsh.find(d => d.id === pendingId);
+        const found = loaded.dishes.find(d => d.id === pendingId);
         if (found) setRecipeDishRaw(found);
       }
     } catch (err) {
@@ -120,9 +145,16 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [refresher, notify]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // ─── Busy state ──────────────────────────────────────
+  const [busyKeys, setBusyKeys] = useState(() => new Set());
+  const [lock] = useState(() => createActionLock(keys => setBusyKeys(new Set(keys))));
+  const isBusy = useCallback(key => busyKeys.has(key), [busyKeys]);
+  // Close only the modal the save came from, not one opened while it ran.
+  const closeModal = opened => setModal(current => current === opened ? {} : current);
 
   // ─── Enriched Data (engines) ─────────────────────────
   const ingredientsWithSpoilage = useMemo(() =>
@@ -186,161 +218,207 @@ export default function App() {
   const urgentCount = useMemo(() => getUseSoonItems(enrichedIngredients).length, [enrichedIngredients]);
 
   // ─── Actions: Ingredients ────────────────────────────
-  const handleAddIngredient = async (data) => {
+  const handleAddIngredient = (data) => lock.run('ing:new', async () => {
+    const opened = modal;
     try {
       const created = await db.addIngredient(data);
-      setIngredients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
-      setModal({});
+      patchIngredients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      closeModal(opened);
       notify(`Added ${data.name}`, 'success');
     } catch (err) { notify('Failed: ' + err.message); }
+  });
+
+  const handleEditIngredient = (data) => {
+    const opened = modal;
+    const { id } = opened.data;
+    return lock.run(`ing:${id}`, async () => {
+      try {
+        const updated = await db.updateIngredient(id, data);
+        patchIngredients(prev => prev.map(i => i.id === id ? updated : i));
+        closeModal(opened);
+        notify(`Updated ${data.name}`, 'success');
+      } catch (err) { notify('Failed: ' + err.message); }
+    });
   };
 
-  const handleEditIngredient = async (data) => {
-    try {
-      const updated = await db.updateIngredient(modal.data.id, data);
-      setIngredients(prev => prev.map(i => i.id === modal.data.id ? updated : i));
-      setModal({});
-      notify(`Updated ${data.name}`, 'success');
-    } catch (err) { notify('Failed: ' + err.message); }
-  };
-
-  const handleBuyIngredient = async (qty, purchasedAt, remindInDays) => {
-    try {
-      const { updatedIngredient } = await runAtomicBuy(supabase, modal.data.id, qty, purchasedAt);
-      let finalIng = updatedIngredient;
+  const handleBuyIngredient = (qty, purchasedAt, remindInDays) => {
+    const opened = modal;
+    const { id } = opened.data;
+    return lock.run(`buy:${id}`, async () => {
+      const apply = row => patchIngredients(prev => prev.map(i => i.id === id ? row : i));
+      try {
+        const { updatedIngredient } = await runAtomicBuy(supabase, id, qty, purchasedAt);
+        apply(updatedIngredient);
+      } catch (err) { return notify(err.message); }
       // Optional: a "Remind me in N days" entry on the Buy dialog sets the
       // reminder's next due date relative to this purchase. Blank → untouched.
+      // The stock is already saved here, so a failure must not invite a second Buy.
+      let reminderError = null;
       if (remindInDays > 0) {
-        const due = new Date();
-        due.setDate(due.getDate() + remindInDays);
-        const nextDue = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
-        finalIng = await db.updateIngredient(modal.data.id, { hasReminder: true, reminderNextDue: nextDue });
+        try {
+          const due = new Date();
+          due.setDate(due.getDate() + remindInDays);
+          const nextDue = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
+          apply(await db.updateIngredient(id, { hasReminder: true, reminderNextDue: nextDue }));
+        } catch (err) { reminderError = err; }
       }
-      setIngredients(prev => prev.map(i => i.id === modal.data.id ? finalIng : i));
-      setModal({});
-      notify(purchasedAt ? 'Stock updated (backdated)' : 'Stock updated', 'success');
-    } catch (err) { notify(err.message); }
+      closeModal(opened);
+      if (reminderError) notify('Stock updated, but the reminder was not saved: ' + reminderError.message);
+      else notify(purchasedAt ? 'Stock updated (backdated)' : 'Stock updated', 'success');
+    });
   };
 
   const handleToggleReminder = async (ing, hasReminder) => {
     try {
       const days = hasReminder ? (ing.restock_reminder_days || 7) : undefined;
       const updated = await db.updateIngredientReminder(ing.id, hasReminder, days);
-      setIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
+      patchIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleChangeReminderDays = async (ing, days) => {
     try {
       const updated = await db.updateIngredientReminder(ing.id, true, days);
-      setIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
+      patchIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleMarkReminderChecked = async (ing) => {
     try {
       const updated = await db.updateIngredient(ing.id, { lastReminderChecked: new Date().toISOString() });
-      setIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
+      patchIngredients(prev => prev.map(i => i.id === ing.id ? updated : i));
       notify(`${ing.name} checked`, 'success');
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleDeleteIngredient = async (ing) => {
     if (!confirm(`Delete ${ing.name}?`)) return;
-    try {
-      await db.deleteIngredient(ing.id);
-      setIngredients(prev => prev.filter(i => i.id !== ing.id));
-      notify(`Deleted ${ing.name}`, 'warn');
-    } catch (err) { notify('Failed: ' + err.message); }
+    await lock.run(`delete-ing:${ing.id}`, async () => {
+      try {
+        await db.deleteIngredient(ing.id);
+        patchIngredients(prev => prev.filter(i => i.id !== ing.id));
+        notify(`Deleted ${ing.name}`, 'warn');
+      } catch (err) { notify('Failed: ' + err.message); }
+    });
   };
 
   // ─── Actions: Used Up (Phase C2) ─────────────────────
   // Zeroes an expiring ingredient's stock and logs the reason. Returns the
   // undo payload (logId + prevStockQty) so the calling page can offer a
   // 5-second Undo before the action becomes permanent.
-  const handleClearIngredient = useCallback(async (ingredient, reason) => {
+  const handleClearIngredient = useCallback((ingredient, reason) => lock.run(`used:${ingredient.id}`, async () => {
     try {
       const log = await db.logUsage(ingredient.id, ingredient.stock_qty, ingredient.unit, reason);
       const updated = await db.updateIngredient(ingredient.id, { stockQty: 0 });
-      setIngredients(prev => prev.map(i => i.id === ingredient.id ? updated : i));
+      patchIngredients(prev => prev.map(i => i.id === ingredient.id ? updated : i));
       return { logId: log.id, prevStockQty: ingredient.stock_qty };
     } catch (err) {
       notify('Failed: ' + err.message);
       return null;
     }
-  }, [notify]);
+  }), [lock, patchIngredients, notify]);
 
-  const handleUndoClearIngredient = useCallback(async (ingredient, logId, prevStockQty) => {
+  const handleUndoClearIngredient = useCallback((ingredient, logId, prevStockQty) => lock.run(`used:${ingredient.id}`, async () => {
     try {
       const updated = await db.updateIngredient(ingredient.id, { stockQty: prevStockQty, stockStatus: ingredient.stock_status || (ingredient.in_stock && !prevStockQty ? 'have_unknown' : 'known') });
       await db.deleteUsageLog(logId);
-      setIngredients(prev => prev.map(i => i.id === ingredient.id ? updated : i));
+      patchIngredients(prev => prev.map(i => i.id === ingredient.id ? updated : i));
     } catch (err) {
       notify('Undo failed: ' + err.message);
     }
-  }, [notify]);
+  }), [lock, patchIngredients, notify]);
 
   // ─── Actions: Intermediates ──────────────────────────
-  const handleAddIntermediate = async (data) => {
+  const handleAddIntermediate = (data) => lock.run('int:new', async () => {
+    const opened = modal;
     try {
       const created = await db.addIntermediate(data);
-      await loadAll(); // Reload to get junction updates
-      setModal({});
+      patchIntermediates(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+      closeModal(opened);
       notify(`Added ${data.name}`, 'success');
+      await refresh('intermediates', 'intIngs');
     } catch (err) { notify('Failed: ' + err.message); }
+  });
+
+  const handleEditIntermediate = (data) => {
+    const opened = modal;
+    const { id } = opened.data;
+    return lock.run(`int:${id}`, async () => {
+      try {
+        const updated = await db.updateIntermediate(id, data);
+        patchIntermediates(prev => prev.map(t => t.id === id ? updated : t));
+        closeModal(opened);
+        notify(`Updated ${data.name}`, 'success');
+      } catch (err) { notify('Failed: ' + err.message); }
+      // Also after an error: the row or some links may already be written.
+      await refresh('intermediates', 'intIngs');
+    });
   };
 
-  const handleEditIntermediate = async (data) => {
-    try {
-      await db.updateIntermediate(modal.data.id, data);
-      await loadAll();
-      setModal({});
-      notify(`Updated ${data.name}`, 'success');
-    } catch (err) { notify('Failed: ' + err.message); }
-  };
-
-  const handlePrepareIntermediate = async (units) => {
-    const inter = modal.data;
-    try {
-      await runAtomicPrepare(supabase, inter.id, units);
-      await loadAll();
-      setModal({});
-      notify(`Prepared ${units} ${inter.unit} of ${inter.name}`, 'success');
-    } catch (err) { notify(err.message); }
+  const handlePrepareIntermediate = (units) => {
+    const opened = modal;
+    const inter = opened.data;
+    return lock.run(`prep:${inter.id}`, async () => {
+      try {
+        await runAtomicPrepare(supabase, inter.id, units);
+        closeModal(opened);
+        notify(`Prepared ${units} ${inter.unit} of ${inter.name}`, 'success');
+        await refreshStock();
+      } catch (err) { notify(err.message); }
+    });
   };
 
   const handleDeleteIntermediate = async (inter) => {
     if (!confirm(`Delete ${inter.name}?`)) return;
-    try {
-      await db.deleteIntermediate(inter.id);
-      await loadAll();
-      notify(`Deleted ${inter.name}`, 'warn');
-    } catch (err) { notify('Failed: ' + err.message); }
+    await lock.run(`delete-int:${inter.id}`, async () => {
+      try {
+        await db.deleteIntermediate(inter.id);
+        patchIntermediates(prev => prev.filter(t => t.id !== inter.id));
+        notify(`Deleted ${inter.name}`, 'warn');
+        await refresh('intermediates', 'intIngs', 'dishInts');
+      } catch (err) { notify('Failed: ' + err.message); }
+    });
   };
 
   // ─── Actions: Dishes ─────────────────────────────────
-  const handleAddDish = async (data) => {
+  const handleAddDish = (data) => lock.run('save-dish:new', async () => {
+    const opened = modal;
     try {
-      await db.addDish(data);
-      await loadAll();
-      setModal({});
+      const created = await db.addDish(data);
+      patchDishes(prev => [...prev, created]);
+      closeModal(opened);
       notify(`Added ${data.name}`, 'success');
+      await refreshLinks();
     } catch (err) { notify('Failed: ' + err.message); }
-  };
+  });
 
-  const handleEditDish = async (data) => {
-    try {
-      await db.updateDish(modal.data.id, data);
-      await loadAll();
-      setModal({});
-      notify(`Updated ${data.name}`, 'success');
-    } catch (err) { notify('Failed: ' + err.message); }
+  // `data` carries recipeIngredients / recipeIntermediates only when the form
+  // changed them (see DishForm).
+  const handleEditDish = (data) => {
+    const opened = modal;
+    const { id } = opened.data;
+    return lock.run(`save-dish:${id}`, async () => {
+      const linksChanged = data.recipeIngredients !== undefined || data.recipeIntermediates !== undefined;
+      try {
+        const updated = await db.updateDish(id, data);
+        patchDish(id, updated);
+        // Show the new links at once; the re-read below is authoritative.
+        const replace = rows => prev => [...prev.filter(r => r.dish_id !== id), ...rows];
+        if (data.recipeIngredients) patchDishIngs(replace(data.recipeIngredients.map(e => ({ dish_id: id, ingredient_id: e.ingredientId, qty: e.qty || 1, recipe_unit: e.unitOverride || null }))));
+        if (data.recipeIntermediates) patchDishInts(replace(data.recipeIntermediates.map(e => ({ dish_id: id, intermediate_id: e.intermediateId, qty: e.qty || 1 }))));
+        closeModal(opened);
+        notify(`Updated ${data.name}`, 'success');
+      } catch (err) { notify('Failed: ' + err.message); }
+      // Also after an error: the dish row or some links may already be written.
+      if (linksChanged) await refreshLinks();
+    });
   };
 
   // Phase E1 — route Cook taps through the override dialog so the user
   // can correct "recipe says 200g, I used 400g" at the source instead of
   // leaving phantom stock behind.
   const handleCookDish = (dish) => {
+    if (lock.isBusy(`status:${dish.id}`)) return notify('Still saving — try again in a moment', 'warn');
     if (dish.status === 'Cooked') return notify('Dish is already cooked');
     if (dish._availability && !dish._availability.canCook) {
       const missing = [
@@ -352,74 +430,107 @@ export default function App() {
     setModal({ type: 'cookDish', data: dish });
   };
 
-  const handleConfirmCook = async (ingredientOverrides, intermediateOverrides) => {
-    const dish = modal.data;
+  const handleConfirmCook = (ingredientOverrides, intermediateOverrides) => {
+    const opened = modal;
+    const dish = opened.data;
     if (!dish) return;
-    try {
-      await db.cookDishWithOverrides(dish.id, ingredientOverrides, intermediateOverrides);
-      await loadAll();
-      setModal({});
-      notify(`${dish.name} cooked!`, 'success');
-    } catch (err) { notify(err.message || 'Cook failed'); }
+    return lock.run(`cook:${dish.id}`, async () => {
+      try {
+        await db.cookDishWithOverrides(dish.id, ingredientOverrides, intermediateOverrides);
+        patchDish(dish.id, { status: 'Cooked' });
+        closeModal(opened);
+        notify(`${dish.name} cooked!`, 'success');
+        await refresh('dishes', 'ingredients', 'intermediates');
+      } catch (err) { notify(err.message || 'Cook failed'); }
+    });
   };
 
-  const handleStoreInFridge = async (dish) => {
+  const handleStoreInFridge = (dish) => lock.run(`fridge:${dish.id}`, async () => {
     try {
       await runAtomicStoreInFridge(supabase, dish.id);
-      await loadAll();
+      patchDish(dish.id, { status: 'In Fridge', stored_at: new Date().toISOString() });
       notify(`${dish.name} stored in fridge`, 'success');
+      await refreshDishes();
     } catch (err) { notify(err.message); }
-  };
+  });
 
-  const handleMarkEaten = async (dish, notes) => {
+  // Eaten and Wasted are the same database action, so they share one key.
+  const markEaten = (dish, notes, message, type) => lock.run(`eaten:${dish.id}`, async () => {
     try {
       await runAtomicMarkEaten(supabase, dish.id, notes);
-      await loadAll();
-      notify(`${dish.name} marked eaten`, 'success');
+      patchDish(dish.id, { status: 'Not planned', stored_at: null });
+      notify(message, type);
+      await refreshDishes();
     } catch (err) { notify(err.message); }
-  };
-
-  const handleMarkWasted = async (dish) => {
-    try {
-      await runAtomicMarkEaten(supabase, dish.id, 'wasted');
-      await loadAll();
-      notify(`${dish.name} logged as wasted`, 'warn');
-    } catch (err) { notify(err.message); }
-  };
+  });
+  const handleMarkEaten = (dish, notes) => markEaten(dish, notes, `${dish.name} marked eaten`, 'success');
+  const handleMarkWasted = (dish) => markEaten(dish, 'wasted', `${dish.name} logged as wasted`, 'warn');
 
   // Phase C1 — one-step revert: Eaten → In Fridge → Cooked → Planned.
   // The atomic work (status flip, optional stock restore, times_cooked
   // decrement, cook_history cleanup) lives in fd_revert_dish.
-  const handleRevertDish = async (dish, restoreStock) => {
+  const handleRevertDish = (dish, restoreStock) => lock.run(`revert:${dish.id}`, async () => {
     try {
       const result = await db.revertDish(dish.id, restoreStock);
-      await loadAll();
+      if (result?.to_status) patchDish(dish.id, { status: result.to_status });
       notify(`${dish.name}: ${result?.from_status} → ${result?.to_status}`, 'success');
+      await (restoreStock ? refresh('dishes', 'ingredients', 'intermediates') : refreshDishes());
     } catch (err) { notify('Revert failed: ' + err.message); }
-  };
+  });
 
-  const handleQuickStatus = async (dish, newStatus) => {
+  // Optimistic: the card moves at once and goes back if the save fails.
+  // Resolves to true when saved. `quiet` leaves the message to the caller.
+  const handleQuickStatus = (dish, newStatus, { quiet = false } = {}) => lock.run(`status:${dish.id}`, async () => {
+    const previous = dish.status;
+    patchDish(dish.id, { status: newStatus });
     try {
-      await db.updateDish(dish.id, { status: newStatus });
-      await loadAll();
-      notify(`${dish.name} → ${newStatus}`, 'success');
-    } catch (err) { notify('Failed: ' + err.message); }
-  };
+      patchDish(dish.id, await db.updateDish(dish.id, { status: newStatus }));
+      if (!quiet) notify(`${dish.name} → ${newStatus}`, 'success');
+      return true;
+    } catch (err) {
+      patchDishes(prev => prev.map(d => d.id === dish.id && d.status === newStatus ? { ...d, status: previous } : d));
+      notify('Failed: ' + err.message);
+      return false;
+    }
+  });
 
-  const handleDeleteDish = async (dish) => {
-    if (!confirm(`Delete ${dish.name}?`)) return;
+  const handleBulkStatus = (ids, status) => lock.run('bulk-status', async () => {
     try {
-      await db.deleteDish(dish.id);
-      await loadAll();
+      await db.updateDishStatuses(ids, status);
+      patchDishes(prev => prev.map(d => ids.includes(d.id) ? { ...d, status } : d));
+      notify(`${ids.length} dish${ids.length === 1 ? '' : 'es'} → ${status}`, 'success');
+      refreshDishes();
+      return true;
+    } catch (err) {
+      notify('Failed: ' + err.message);
+      return false;
+    }
+  });
+
+  // Throws after reporting so the confirm dialog can re-enable its button.
+  const handleDeleteDish = (dish) => {
+    const opened = modal;
+    return lock.run(`delete-dish:${dish.id}`, async () => {
+      try {
+        await db.deleteDish(dish.id);
+      } catch (err) {
+        notify('Failed: ' + err.message);
+        throw err;
+      }
+      const others = prev => prev.filter(r => r.dish_id !== dish.id);
+      patchDishes(prev => prev.filter(d => d.id !== dish.id));
+      patchDishIngs(others);
+      patchDishInts(others);
+      closeModal(opened);
       notify(`Deleted ${dish.name}`, 'warn');
-    } catch (err) { notify('Failed: ' + err.message); }
+    });
   };
 
   // ─── Actions: Recipe ─────────────────────────────────  ▶ NEW
   const handleSaveRecipe = async (dishId, recipeData) => {
     const updated = await db.saveRecipeData(dishId, recipeData);
     // Update local dishes state so RecipePage sees the saved data
-    setDishes(prev => prev.map(d => d.id === dishId ? { ...d, recipe_data: updated.recipe_data } : d));
+    patchDish(dishId, { recipe_data: updated.recipe_data });
     // Also update the recipeDish ref so the page reflects the save
     setRecipeDish(prev => prev && prev.id === dishId ? { ...prev, recipe_data: updated.recipe_data } : prev);
   };
@@ -427,28 +538,30 @@ export default function App() {
   // ─── Actions: Link dish ingredients from recipe AI import ─── ▶ NEW
   const handleLinkIngredients = async (dishId, links) => {
     await db.linkDishIngredientsFromRecipe(dishId, links);
-    await loadAll(); // Reload so availability % updates
+    await refresh('dishIngs'); // so availability % updates
   };
 
   // ─── Actions: General Shopping List ──────────────────
   const handleAddGeneralItem = async (name, category, quantity) => {
     try {
-      const created = await db.addGeneralShoppingItem(name, category, quantity);
-      setGeneralShoppingItems(prev => [created, ...prev]);
+      await lock.run(`general:${category}:${name}`, async () => {
+        const created = await db.addGeneralShoppingItem(name, category, quantity);
+        patchGeneral(prev => [created, ...prev]);
+      });
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleToggleGeneralItem = async (id, checked) => {
     try {
       const updated = await db.toggleGeneralShoppingItem(id, checked);
-      setGeneralShoppingItems(prev => prev.map(it => it.id === id ? updated : it));
+      patchGeneral(prev => prev.map(it => it.id === id ? updated : it));
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
   const handleDeleteGeneralItem = async (id) => {
     try {
       await db.deleteGeneralShoppingItem(id);
-      setGeneralShoppingItems(prev => prev.filter(it => it.id !== id));
+      patchGeneral(prev => prev.filter(it => it.id !== id));
     } catch (err) { notify('Failed: ' + err.message); }
   };
 
@@ -456,42 +569,42 @@ export default function App() {
   const handleBulkRename = async (oldCat, newCat) => {
     try {
       await db.bulkRenameCategory(oldCat, newCat);
-      await loadAll();
+      await refresh('ingredients');
     } catch (err) { notify('Rename failed: ' + err.message); }
   };
 
   const handleMoveItems = async (ids, newCat) => {
     try {
       await db.updateIngredientCategoriesByIds(ids, newCat);
-      await loadAll();
+      await refresh('ingredients');
     } catch (err) { notify('Move failed: ' + err.message); }
   };
 
   const handleBulkRenameDishCountry = async (oldVal, newVal) => {
     try {
       await db.bulkRenameDishCountry(oldVal, newVal);
-      await loadAll();
+      await refresh('dishes');
     } catch (err) { notify('Rename failed: ' + err.message); }
   };
 
   const handleMoveDishCountries = async (ids, newVal) => {
     try {
       await db.updateDishCountriesByIds(ids, newVal);
-      await loadAll();
+      await refresh('dishes');
     } catch (err) { notify('Move failed: ' + err.message); }
   };
 
   const handleBulkRenameDishType = async (oldVal, newVal) => {
     try {
       await db.bulkRenameDishType(oldVal, newVal);
-      await loadAll();
+      await refresh('dishes');
     } catch (err) { notify('Rename failed: ' + err.message); }
   };
 
   const handleMoveDishTypes = async (ids, newVal) => {
     try {
       await db.updateDishTypesByIds(ids, newVal);
-      await loadAll();
+      await refresh('dishes');
     } catch (err) { notify('Move failed: ' + err.message); }
   };
 
@@ -566,15 +679,15 @@ export default function App() {
               if (!ing) return;
               const updates = { stockQty: newQty };
               if (newUnit && newUnit !== ing.unit) updates.unit = newUnit;
-              await db.updateIngredient(ingredientId, updates);
-              await loadAll();
+              const row = await db.updateIngredient(ingredientId, updates);
+              patchIngredients(prev => prev.map(i => i.id === ingredientId ? row : i));
               notify(`${ing.name} → ${newQty} ${newUnit || ing.unit}`, 'success');
             } catch (err) { notify('Update failed: ' + err.message); }
           }}
           onCreateIngredient={async (name) => {
             try {
               const created = await db.addIngredient({ name, unit: 'g', stockQty: 0, shelfLifeDays: 30, category: '', country: '' });
-              setIngredients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+              patchIngredients(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
               notify(`Created "${created.name}"`, 'success');
               return created;
             } catch (err) { notify('Create failed: ' + err.message); return null; }
@@ -582,14 +695,14 @@ export default function App() {
           onBatchCreateIngredients={async (rows) => {
             const created = await db.batchCreateIngredients(rows);
             if (created?.length) {
-              setIngredients(prev => [...prev, ...created].sort((a, b) => a.name.localeCompare(b.name)));
+              patchIngredients(prev => [...prev, ...created].sort((a, b) => a.name.localeCompare(b.name)));
             }
             return created;
           }}
           onUpdateDishLink={async (ingredientId, qty, unit) => {
             try {
               await db.updateDishIngredientLink(recipeDish.id, ingredientId, qty, unit);
-              setDishIngs(prev => {
+              patchDishIngs(prev => {
                 const idx = prev.findIndex(di => di.dish_id === recipeDish.id && di.ingredient_id === ingredientId);
                 if (idx >= 0) {
                   const updated = [...prev];
@@ -604,8 +717,8 @@ export default function App() {
             const result = await db.substituteDishIngredient(recipeDish.id, replacement);
             // The atomic response is authoritative; no second network read is
             // required before reflecting a successfully committed replacement.
-            setDishIngs(prev => prev.map(di => di.dish_id === recipeDish.id && di.ingredient_id === replacement.originalId ? result.link : di));
-            setDishes(prev => prev.map(d => d.id === result.dish.id ? { ...d, ...result.dish } : d));
+            patchDishIngs(prev => prev.map(di => di.dish_id === recipeDish.id && di.ingredient_id === replacement.originalId ? result.link : di));
+            patchDishes(prev => prev.map(d => d.id === result.dish.id ? { ...d, ...result.dish } : d));
             setRecipeDish(prev => prev?.id === result.dish.id ? { ...prev, ...result.dish } : prev);
             notify('Recipe substitution saved', 'success');
             return result;
@@ -627,6 +740,7 @@ export default function App() {
 
   // ─── Render ──────────────────────────────────────────
   return (
+    <BusyContext.Provider value={isBusy}>
     <div>
       {toast && <Toast key={toast.key} message={toast.msg} type={toast.type} onDone={() => setToast(null)} />}
 
@@ -783,21 +897,14 @@ export default function App() {
       <Modal open={modal.type === 'addDish'} onClose={() => setModal({})} title="Add Dish">
         <Suspense fallback={<PageLoading />}>
         <DishForm ingredients={enrichedIngredients} intermediates={enrichedIntermediates} onSave={handleAddDish} onCancel={() => setModal({})}
-          onCreateIngredient={async (data) => { const created = await db.addIngredient(data); setIngredients(prev => [...prev, created].sort((a,b) => a.name.localeCompare(b.name))); return created; }} />
+          onCreateIngredient={async (data) => { const created = await db.addIngredient(data); patchIngredients(prev => [...prev, created].sort((a,b) => a.name.localeCompare(b.name))); return created; }} />
         </Suspense>
       </Modal>
       <Modal open={modal.type === 'editDish'} onClose={() => setModal({})} title="Edit Dish">
         <Suspense fallback={<PageLoading />}>
         {modal.data && <DishForm initial={getDishFormData(modal.data)} ingredients={enrichedIngredients} intermediates={enrichedIntermediates} onSave={handleEditDish} onCancel={() => setModal({})}
-          onDelete={async (d) => {
-            try {
-              await db.deleteDish(d.id);
-              await loadAll();
-              notify(`Deleted ${d.name}`, 'warn');
-              setModal({});
-            } catch (err) { notify('Failed: ' + err.message); }
-          }}
-          onCreateIngredient={async (data) => { const created = await db.addIngredient(data); setIngredients(prev => [...prev, created].sort((a,b) => a.name.localeCompare(b.name))); return created; }} />}
+          onDelete={handleDeleteDish}
+          onCreateIngredient={async (data) => { const created = await db.addIngredient(data); patchIngredients(prev => [...prev, created].sort((a,b) => a.name.localeCompare(b.name))); return created; }} />}
         </Suspense>
       </Modal>
 
@@ -806,6 +913,7 @@ export default function App() {
         <DishManagerPanel
           dishes={enrichedDishes}
           onQuickStatus={handleQuickStatus}
+          onBulkStatus={handleBulkStatus}
           onClose={() => setModal({})}
         />
         </Suspense>
@@ -826,5 +934,6 @@ export default function App() {
         </Suspense>
       )}
     </div>
+    </BusyContext.Provider>
   );
 }

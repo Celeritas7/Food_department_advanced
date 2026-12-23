@@ -5,6 +5,7 @@ import { stockStatus, stockLabel } from '../../engines/pantry.js';
  * Only one filter group expands at a time to save screen space
  */
 import { useState, useMemo } from 'react';
+import { useBusy } from '../ui/Busy.jsx';
 import { PkgIcon, PlusIcon, EditIcon, DelIcon } from '../ui/Icons';
 import { SpoilageBadge, InheritedPriorityBadge } from '../ui/Badges';
 import { getCatEmoji, getIngredientEmoji } from '../../config/emoji.js';
@@ -22,6 +23,7 @@ function needsBuy(i) {
 }
 
 export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onDelete, onToggleReminder, onChangeReminderDays }) {
+  const isBusy = useBusy();
   const [activeFilterType, setActiveFilterType] = useState(null);
   const [catFilter, setCatFilter] = useState([]);
   const [stockFilter, setStockFilter] = useState([]);
@@ -279,7 +281,7 @@ export default function IngredientsPage({ ingredients, onAdd, onEdit, onBuy, onD
                               <button onClick={() => onBuy(i)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-terracotta">Buy</button>
                             )}
                             <button onClick={() => onEdit(i)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-charcoal"><EditIcon /> Edit</button>
-                            <button onClick={() => onDelete(i)} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-tomato"><DelIcon /> Delete</button>
+                            <button onClick={() => onDelete(i)} disabled={isBusy(`delete-ing:${i.id}`)} className="disabled:opacity-60 flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-white text-tomato"><DelIcon /> {isBusy(`delete-ing:${i.id}`) ? 'Saving…' : 'Delete'}</button>
                           </div>
                         )}
                       </div>

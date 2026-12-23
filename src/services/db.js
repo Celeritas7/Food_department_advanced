@@ -386,6 +386,12 @@ export async function updateDish(id, updates) {
   return data;
 }
 
+// One request for any number of dishes (Manage dishes → bulk Apply).
+export async function updateDishStatuses(ids, status) {
+  const { error } = await supabase.from('food_department_dishes').update({ status }).in('id', ids);
+  if (error) throw error;
+}
+
 export async function deleteDish(id) {
   const { error } = await supabase.from('food_department_dishes').delete().eq('id', id);
   if (error) throw error;

@@ -1,7 +1,9 @@
 import { evaluateNeed } from '../../engines/pantry.js';
 import { useState } from 'react';
+import { useBusy } from '../ui/Busy.jsx';
 
 export default function PrepareDialog({ intermediate, intIngredients, ingredients, onPrepare, onCancel }) {
+  const saving = useBusy()(`prep:${intermediate.id}`);
   const [units, setUnits] = useState(1);
 
   const needs = intIngredients.map(inp => {
@@ -50,7 +52,7 @@ export default function PrepareDialog({ intermediate, intIngredients, ingredient
 
       <div className="flex gap-3">
         <button onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
-        <button onClick={() => canPrepare && onPrepare(units)} disabled={!canPrepare} className={`flex-1 py-2 rounded-lg text-white ${canPrepare ? 'bg-purple' : 'bg-light-gray cursor-not-allowed'}`}>Prepare</button>
+        <button onClick={() => canPrepare && onPrepare(units)} disabled={!canPrepare || saving} className={`flex-1 py-2 rounded-lg text-white disabled:opacity-60 ${canPrepare ? 'bg-purple' : 'bg-light-gray cursor-not-allowed'}`}>{saving ? 'Saving…' : 'Prepare'}</button>
       </div>
     </div>
   );
