@@ -227,6 +227,15 @@ export async function revertDish(dishId, restoreStock) {
   return data;
 }
 
+// Reverses one Eaten / Wasted log: the dish goes back to In Fridge with its
+// original stored date, and the log entry is removed. `historyId` is the
+// history_id fd_mark_eaten returned.
+export async function undoEaten(historyId) {
+  const { data, error } = await supabase.rpc('fd_undo_eaten', { p_history_id: historyId });
+  if (error) throw error;
+  return data;
+}
+
 // ─── INTERMEDIATES ───────────────────────────────────────
 
 export async function fetchIntermediates() {
