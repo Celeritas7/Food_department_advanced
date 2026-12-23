@@ -31,7 +31,7 @@
     "name": "supplies"
   },
   "index.html": {
-    "file": "assets/index-DcQL1rmv.js",
+    "file": "assets/index-CTkdBFNl.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -58,7 +58,7 @@
     ]
   },
   "src/components/fermentation/FermentationTracker.jsx": {
-    "file": "assets/FermentationTracker-BW23fPVk.js",
+    "file": "assets/FermentationTracker-ClIew5jK.js",
     "name": "FermentationTracker",
     "src": "src/components/fermentation/FermentationTracker.jsx",
     "isDynamicEntry": true,
@@ -82,7 +82,7 @@
     ]
   },
   "src/components/forms/DishForm.jsx": {
-    "file": "assets/DishForm-B-ts--Xq.js",
+    "file": "assets/DishForm-rfKOP4rh.js",
     "name": "DishForm",
     "src": "src/components/forms/DishForm.jsx",
     "isDynamicEntry": true,
@@ -95,7 +95,7 @@
     ]
   },
   "src/components/pages/CategoryManagerPage.jsx": {
-    "file": "assets/CategoryManagerPage-DPGjmGxk.js",
+    "file": "assets/CategoryManagerPage-C-rsMuh3.js",
     "name": "CategoryManagerPage",
     "src": "src/components/pages/CategoryManagerPage.jsx",
     "isDynamicEntry": true,
@@ -107,7 +107,7 @@
     ]
   },
   "src/components/pages/DataPage.jsx": {
-    "file": "assets/DataPage-CZRkrl2S.js",
+    "file": "assets/DataPage-2yjKAFy9.js",
     "name": "DataPage",
     "src": "src/components/pages/DataPage.jsx",
     "isDynamicEntry": true,
@@ -118,7 +118,7 @@
     ]
   },
   "src/components/pages/DishManagerPanel.jsx": {
-    "file": "assets/DishManagerPanel-BEtv8Hh7.js",
+    "file": "assets/DishManagerPanel-MEm5toji.js",
     "name": "DishManagerPanel",
     "src": "src/components/pages/DishManagerPanel.jsx",
     "isDynamicEntry": true,
@@ -130,7 +130,7 @@
     ]
   },
   "src/components/pages/RecipePage.jsx": {
-    "file": "assets/RecipePage-B6DrY8Ur.js",
+    "file": "assets/RecipePage-CfA-TdEL.js",
     "name": "RecipePage",
     "src": "src/components/pages/RecipePage.jsx",
     "isDynamicEntry": true,

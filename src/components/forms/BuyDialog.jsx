@@ -34,7 +34,7 @@ export default function BuyDialog({ ingredient, suggestedQty, onBuy, onCancel })
     const purchasedAt = purchaseDate && purchaseDate !== today
       ? new Date(purchaseDate + 'T00:00:00').toISOString()
       : null;
-    // Blank field → leave any existing reminder untouched.
+    // Blank field → an existing reminder restarts from the purchase date.
     const days = Number(remindDays);
     const remindInDays = remindDays !== '' && days > 0 ? days : null;
     onBuy(qty, purchasedAt, remindInDays);
@@ -82,7 +82,9 @@ export default function BuyDialog({ ingredient, suggestedQty, onBuy, onCancel })
           min="1"
           value={remindDays}
           onChange={e => setRemindDays(e.target.value)}
-          placeholder="Leave blank to keep current reminder"
+          placeholder={!ingredient.has_reminder ? 'Leave blank for no reminder'
+            : ingredient.restock_reminder_days > 0 ? `Leave blank for ${ingredient.restock_reminder_days} days again`
+            : 'Leave blank to clear the old reminder date'}
           className="w-full px-4 py-2 rounded-lg border"
         />
       </div>

@@ -127,7 +127,7 @@ export async function deleteIngredient(id) {
   if (error) throw error;
 }
 
-export async function updateIngredientReminder(id, hasReminder, reminderDays) {
+export async function updateIngredientReminder(id, hasReminder, reminderDays, nextDue) {
   const mapped = {
     has_reminder: !!hasReminder,
     last_updated: new Date().toISOString(),
@@ -135,6 +135,7 @@ export async function updateIngredientReminder(id, hasReminder, reminderDays) {
   if (reminderDays !== undefined && reminderDays !== null) {
     mapped.restock_reminder_days = reminderDays;
   }
+  if (nextDue) mapped.reminder_next_due = nextDue;
   const { data, error } = await supabase
     .from('food_department_ingredients')
     .update(mapped)

@@ -1,7 +1,8 @@
 // The real App against an in-memory backend (global fetch): an edit form
 // opened during the Undo window must not drop the hidden ingredient, and a
 // delete cut off by closing the page is finished on the next open. Also Undo
-// after Eaten and Wasted, and dishes stored with the old 'Not Planned' spelling.
+// after Eaten and Wasted, and dishes stored with the old 'Not Planned' spelling. And reminders: set on
+// Ingredients, shown in Shop, restarted by a purchase.
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createServer } from 'vite';
@@ -54,6 +55,11 @@ globalThis.fetch = async (input, init = {}) => {
     Object.assign(dish, { status: 'In Fridge', stored_at: log.stored_at });
     db.cook_history = db.cook_history.filter(h => h !== log);
     return reply({ success: true });
+  }
+  if (table === 'fd_buy_ingredient') {
+    const ing = db.ingredients.find(i => i.id === body.p_ingredient_id);
+    Object.assign(ing, { stock_qty: ing.stock_qty + body.p_qty, purchased_at: body.p_purchased_at || new Date().toISOString() });
+    return reply({ success: true, updatedIngredient: { ...ing } });
   }
   if (method === 'DELETE') {
     if (dropDeletes) return new Promise(() => {});
@@ -251,7 +257,55 @@ try {
   assert.ok(text().includes('Miso pork rolls') && !text().includes('Not Planned'));
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open; the old Not Planned spelling is read as Not planned.');
+  // Reminders. `day` is a local date n days from today, like the app's.
+  const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(v => String(v).padStart(2, '0')).join('-'); };
+  const garlic = () => db.ingredients[0];
+  const due = () => garlic().reminder_next_due;
+  // "Remind me" and the days picker save a due date; once reached, Shop shows it.
+  reset(); await openApp('ing'); await click('Garlic'); await click('Remind me');
+  await until(() => due(), 'the due date');
+  assert.deepEqual([garlic().has_reminder, garlic().restock_reminder_days, due()], [true, 7, day(7)]);
+  await until(() => tree.root.findAll(n => n.props['aria-label'] === 'Reminder interval').length, 'the days picker');
+  await act(async () => { tree.root.find(n => n.type === 'select' && n.props['aria-label'] === 'Reminder interval').props.onChange({ target: { value: '14' } }); });
+  await until(() => due() === day(14), 'the due date for the new days');
+  await click('Reminder on'); await until(() => garlic().has_reminder === false, 'the reminder to go off');
+  await until(() => find('Remind me'), 'Remind me');
+  await click('Remind me'); await until(() => garlic().has_reminder, 'the reminder to come back');
+  assert.deepEqual([garlic().restock_reminder_days, due()], [14, day(14)]);
+  closeApp();
+  garlic().reminder_next_due = day(0); // the day has come
+  await openApp('shop'); await until(() => text().includes('Reminders Due (1)'), 'the reminder in Shop');
+  closeApp();
+
+  // Buying an overdue item from Shop, with the days filled in or blank.
+  for (const [name, days, fill, savedDays, expected] of [
+    ['blank', 7, {}, 7, day(7)],
+    ['blank, bought 2 days ago', 7, { date: day(-2) }, 7, day(5)],
+    ['blank, no days saved', null, {}, null, null],
+    ['10 days', 7, { number: '10' }, 10, day(10)],
+  ]) {
+    reset(); Object.assign(garlic(), { has_reminder: true, restock_reminder_days: days, reminder_next_due: day(-5) });
+    await openApp('shop'); await until(() => text().includes('Reminders Due (1)'), `${name}: the overdue reminder`);
+    await click('Buy'); await until(() => find('Cancel'), 'the Buy dialog');
+    for (const [type, value] of Object.entries(fill)) {
+      const input = tree.root.findAll(n => n.type === 'input' && n.props.type === type).at(-1);
+      await act(async () => { input.props.onChange({ target: { value } }); });
+    }
+    await act(async () => { await nodes().filter(b => label(b) === 'Buy').at(-1).props.onClick(event); });
+    await until(() => !text().includes('Reminders Due'), `${name}: the reminder to leave Shop`);
+    assert.equal(garlic().stock_qty, 501, name);
+    assert.deepEqual([garlic().restock_reminder_days, due()], [savedDays, expected], name);
+    closeApp();
+  }
+
+  // An item without a reminder does not get one from a blank purchase.
+  reset(); await openApp('ing'); await click('Garlic'); await click('Buy'); await until(() => find('Cancel'), 'the Buy dialog');
+  await act(async () => { await nodes().filter(b => label(b) === 'Buy').at(-1).props.onClick(event); });
+  await until(() => garlic().stock_qty === 501 && !find('Cancel'), 'the purchase');
+  assert.deepEqual([garlic().has_reminder, due(), requests.includes('PATCH ingredients')], [undefined, undefined, false]);
+  closeApp();
+
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open; the old Not Planned spelling is read as Not planned; reminders set on Ingredients reach Shop and restart after a purchase.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();
