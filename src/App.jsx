@@ -552,7 +552,9 @@ export default function App() {
     return lock.run(`undo-eaten:${historyId}`, async () => {
       try {
         await db.undoEaten(historyId);
-        patchDish(dish.id, { status: 'In Fridge', stored_at: dish.stored_at });
+        // With the amounts, so marking it eaten again before the re-read
+        // finishes still has them for the next Undo.
+        patchDish(dish.id, { status: 'In Fridge', stored_at: dish.stored_at, last_cook_deductions: dish.last_cook_deductions });
       } catch (err) { return notify('Undo failed: ' + err.message); }
       // The undo itself is saved by now, so a failure here is only a warning.
       let amountsKept = true;
