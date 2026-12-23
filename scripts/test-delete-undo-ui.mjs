@@ -169,6 +169,24 @@ try {
   db.dishes[0].status = 'Planned';
   await click('Undo'); await until(() => text().includes('Undo failed: Dish has moved on'), 'the reason');
   closeApp();
+  // Undo while Edit Dish is open: saving the form must not put the old status
+  // back, but a status picked in the form is still saved.
+  for (const picked of [null, 'Planned']) {
+    inFridge(); await openFridge(); await click('Wasted'); await until(() => find('Undo'), 'the Wasted Undo');
+    await click('Plan'); await click('Edit dish'); await until(formOpen, 'the dish form');
+    await click('Undo'); await until(() => db.dishes[0].status === 'In Fridge', 'the undo');
+    const form = tree.root.findByType('form');
+    if (picked) {
+      const select = form.findAllByType('select').find(s => s.props.value === 'Not planned');
+      await act(async () => { select.props.onChange({ target: { value: picked } }); });
+    } else {
+      await act(async () => { form.findAllByType('input')[0].props.onChange({ target: { value: 'Egg fried rice' } }); });
+    }
+    await submit(); await until(() => !formOpen(), 'the dish to save');
+    assert.equal(db.dishes[0].status, picked || 'In Fridge');
+    if (!picked) assert.equal(db.dishes[0].name, 'Egg fried rice');
+    closeApp();
+  }
   // One Undo at a time, whichever came last.
   inFridge(); await openApp('ing'); await deleteGarlic(); await click('Dishes'); await click('Fridge'); await click('Wasted');
   await until(() => text().includes('logged as wasted') && !text().includes('Garlic deleted'), 'Wasted to replace the delete Undo');
@@ -179,7 +197,7 @@ try {
   assert.ok(!find('Undo') && db.cook_history.length === 1, 'undoing the delete does not bring the older Undo back');
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge, also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();

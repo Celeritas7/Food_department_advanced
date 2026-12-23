@@ -8,7 +8,7 @@ import { getCatEmoji } from '../../config/emoji.js';
 import IngredientPicker from '../ui/IngredientPicker';
 import { useBusy } from '../ui/Busy.jsx';
 import Sheet from '../ui/Sheet.jsx';
-import { omitUnchangedLinks } from '../../engines/dishChanges.js';
+import { omitUnchanged } from '../../engines/dishChanges.js';
 
 const UNIT_OPTIONS = ['g', 'ml', 'pcs', 'tbsp', 'tsp', 'cup', 'bunch', 'pack', 'pinch', 'slice', 'clove', 'stalk', 'can', 'sheet', 'optional'];
 
@@ -278,7 +278,7 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
-    onSave(omitUnchangedLinks({ name: name.trim(), status, priority, country, type, recipeIngredients: recipeIngs, recipeIntermediates: recipeInts }, opened));
+    onSave(omitUnchanged({ name: name.trim(), status, priority, country, type, recipeIngredients: recipeIngs, recipeIntermediates: recipeInts }, opened));
   };
 
   const pickerInitial = recipeIngs.map(ri => ({ id: ri.ingredientId, qty: ri.qty }));
