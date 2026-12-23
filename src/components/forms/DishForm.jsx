@@ -6,6 +6,8 @@ import { useState, useRef } from 'react';
 import { DelIcon } from '../ui/Icons';
 import { getCatEmoji } from '../../config/emoji.js';
 import IngredientPicker from '../ui/IngredientPicker';
+import { useBusy } from '../ui/Busy.jsx';
+import { omitUnchangedLinks } from '../../engines/dishChanges.js';
 
 const UNIT_OPTIONS = ['g', 'ml', 'pcs', 'tbsp', 'tsp', 'cup', 'bunch', 'pack', 'pinch', 'slice', 'clove', 'stalk', 'can', 'sheet', 'optional'];
 
@@ -163,6 +165,9 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const fileRef = useRef(null);
+  // What the form opened with. `initial` is rebuilt on every App render.
+  const [opened] = useState(initial);
+  const saving = useBusy()(`save-dish:${initial?.id || 'new'}`);
 
   const addInt = () => {
     const unused = intermediates.filter(i => !recipeInts.some(x => x.intermediateId === i.id));
@@ -272,8 +277,8 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    onSave({ name: name.trim(), status, priority, country, type, recipeIngredients: recipeIngs, recipeIntermediates: recipeInts });
+    if (!name.trim() || saving) return;
+    onSave(omitUnchangedLinks({ name: name.trim(), status, priority, country, type, recipeIngredients: recipeIngs, recipeIntermediates: recipeInts }, opened));
   };
 
   const pickerInitial = recipeIngs.map(ri => ({ id: ri.ingredientId, qty: ri.qty }));
@@ -523,7 +528,7 @@ export default function DishForm({ initial, ingredients, intermediates, onSave, 
         {!recipeIngs.length && !recipeInts.length && <p className="text-sm text-amber-600">⚠ Will be unlinked</p>}
         <div className="flex gap-3 pt-4 border-t">
           <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
-          <button type="submit" className="flex-1 py-2 rounded-lg bg-terracotta text-white">{initial ? 'Update' : 'Add'}</button>
+          <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-terracotta text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
         </div>
 
         {initial && onDelete && (

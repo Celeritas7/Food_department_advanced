@@ -2,11 +2,13 @@
  * IntermediateForm.jsx — Preparation form with category-tabbed ingredient picker
  */
 import { useState } from 'react';
+import { useBusy } from '../ui/Busy.jsx';
 import { DelIcon } from '../ui/Icons';
 import { getCatEmoji } from '../../config/emoji.js';
 import IngredientPicker from '../ui/IngredientPicker';
 
 export default function IntermediateForm({ initial, ingredients, onSave, onCancel }) {
+  const saving = useBusy()(`int:${initial?.id || 'new'}`);
   const [name, setName] = useState(initial?.name || '');
   const [unit, setUnit] = useState(initial?.unit || 'portions');
   const [stock, setStock] = useState(initial?.stock_qty || 0);
@@ -86,7 +88,7 @@ export default function IntermediateForm({ initial, ingredients, onSave, onCance
         {!inputs.length && <p className="text-sm text-amber-600">⚠ No inputs linked</p>}
         <div className="flex gap-3 pt-4 border-t">
           <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
-          <button type="submit" className="flex-1 py-2 rounded-lg bg-purple text-white">{initial ? 'Update' : 'Add'}</button>
+          <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-purple text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
         </div>
       </form>
 

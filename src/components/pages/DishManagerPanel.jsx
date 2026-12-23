@@ -6,6 +6,7 @@
 import { useState, useMemo } from 'react';
 import { PriorityBadge } from '../ui/Badges';
 import { getDishTypeEmoji, getCountryFlag } from '../../config/emoji.js';
+import { useBusy } from '../ui/Busy.jsx';
 
 const STATUSES = ['Not planned', 'Planned', 'In Progress', 'Cooked'];
 const STATUS_CONFIG = {
@@ -15,7 +16,9 @@ const STATUS_CONFIG = {
   'Cooked': { bg: 'bg-emerald-100', text: 'text-emerald-700', icon: '✅' },
 };
 
-export default function DishManagerPanel({ dishes, onQuickStatus, onClose }) {
+export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, onClose }) {
+  const isBusy = useBusy();
+  const applying = isBusy('bulk-status');
   const [typeTab, setTypeTab] = useState('all');
   const [countryTab, setCountryTab] = useState('all');
   const [statusTab, setStatusTab] = useState('active'); // 'active' | 'cooked' | 'all'
@@ -52,11 +55,10 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onClose }) {
     else setSelected(new Set(filtered.map(d => d.id)));
   };
   const applyBulk = async () => {
-    if (!bulkStatus || !selected.size) return;
-    const toUpdate = filtered.filter(d => selected.has(d.id) && d.status !== bulkStatus);
-    for (const d of toUpdate) {
-      await onQuickStatus(d, bulkStatus);
-    }
+    if (!bulkStatus || !selected.size || applying) return;
+    const ids = filtered.filter(d => selected.has(d.id) && d.status !== bulkStatus).map(d => d.id);
+    // Keep the selection after a failure so Apply can be tapped again.
+    if (ids.length && !(await onBulkStatus(ids, bulkStatus))) return;
     setSelected(new Set());
     setBulkStatus('');
   };
@@ -142,11 +144,11 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onClose }) {
               <option value="">Bulk set...</option>
               {STATUSES.map(s => <option key={s} value={s}>{STATUS_CONFIG[s].icon} {s}</option>)}
             </select>
-            <button onClick={applyBulk} disabled={!bulkStatus || !selected.size}
+            <button onClick={applyBulk} disabled={!bulkStatus || !selected.size || applying}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                 bulkStatus && selected.size ? 'bg-terracotta text-white' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
               }`}>
-              Apply
+              {applying ? 'Saving…' : 'Apply'}
             </button>
           </div>
         </div>
@@ -195,8 +197,9 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onClose }) {
                       const active = d.status === s;
                       return (
                         <button key={s} onClick={() => !active && onQuickStatus(d, s)}
+                          disabled={applying || isBusy(`status:${d.id}`)}
                           title={s}
-                          className={`text-[10px] px-2 py-1 rounded-md font-medium transition-all ${
+                          className={`text-[10px] px-2 py-1 rounded-md font-medium transition-all disabled:opacity-50 ${
                             active ? `${cfg.bg} ${cfg.text} ring-1 ring-current` : 'bg-gray-50 text-gray-300 hover:bg-gray-100 hover:text-gray-500'
                           }`}>
                           {cfg.icon}

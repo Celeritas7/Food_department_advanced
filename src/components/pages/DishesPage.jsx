@@ -9,12 +9,14 @@ import { stockStatus, stockLabel } from '../../engines/pantry.js';
  * Internally the chips map back to the old Planned / Cooked views, so every
  * filter, sort and card action behaves as before.
  */
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { migrateDishTab } from '../../engines/today.js';
 import { DishIcon, PlusIcon, EditIcon } from '../ui/Icons';
 import FilterBar from '../ui/FilterBar';
 import { getDishTypeEmoji, getCountryFlag, getIngredientEmoji } from '../../config/emoji.js';
 import RevertPopup, { canRevert } from '../ui/RevertPopup.jsx';
+import UndoToast from '../ui/UndoToast.jsx';
+import { useBusy, Spinner } from '../ui/Busy.jsx';
 
 const STATUSES = ['Not planned', 'Planned', 'In Progress'];
 const STATUS_STYLES = {
@@ -90,11 +92,17 @@ function CompletenessRing({ percent, size = 40, stroke = 4 }) {
 }
 
 // ─── Dish Card (shared across tabs) ───
-function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip, showStatusDropdown, hideCountryChip, showCook, showStoreInFridge, showMarkEaten, onCook, onQuickStatus, onEdit, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
+function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip, showStatusDropdown, hideCountryChip, showCook, showStoreInFridge, showMarkEaten, showUnplan, onCook, onQuickStatus, onEdit, onRecipe, onStoreInFridge, onMarkEaten, onMarkWasted, onRevert }) {
   const [dropOpen, setDropOpen] = useState(false);
   const [eatenOpen, setEatenOpen] = useState(false);
   const [eatenNotes, setEatenNotes] = useState('');
   const dropRef = useRef(null);
+  const isBusy = useBusy();
+  const statusSaving = isBusy(`status:${d.id}`);
+  const cookSaving = statusSaving || isBusy(`cook:${d.id}`);
+  const fridgeSaving = isBusy(`fridge:${d.id}`);
+  const eatenSaving = isBusy(`eaten:${d.id}`);
+  const revertSaving = isBusy(`revert:${d.id}`);
   const av = d._availability || {};
   const isCooked = d.status === 'Cooked';
   const isInFridge = d.status === 'In Fridge';
@@ -151,14 +159,14 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
             {/* Status badge (clickable dropdown) — hidden on tabs where the tab itself signals status */}
             {showStatusChip && showStatusDropdown && !isCooked && !isInFridge ? (
               <div className="relative" ref={dropOpen ? dropRef : null}>
-                <button onClick={() => setDropOpen(!dropOpen)}
-                  className={`${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium cursor-pointer hover:ring-2 hover:ring-terracotta/30 ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>
+                <button onClick={() => setDropOpen(!dropOpen)} disabled={statusSaving}
+                  className={`disabled:opacity-60 ${isGrid ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'} rounded-full font-medium cursor-pointer hover:ring-2 hover:ring-terracotta/30 ${STATUS_STYLES[d.status] || 'bg-gray-100 text-gray-500'}`}>
                   {d.status} ▾
                 </button>
                 {dropOpen && (
                   <div className="absolute top-full left-0 mt-1 bg-white rounded-lg shadow-lg border z-20 py-1 min-w-[130px]">
                     {STATUSES.map(s => (
-                      <button key={s} onClick={() => { onQuickStatus(d, s); setDropOpen(false); }}
+                      <button key={s} onClick={() => { if (s !== d.status) onQuickStatus(d, s); setDropOpen(false); }}
                         className={`w-full text-left px-3 py-1.5 text-xs hover:bg-cream ${d.status === s ? 'font-bold text-terracotta' : 'text-charcoal'}`}>
                         {s === 'Not planned' && '⏸️ '}{s === 'Planned' && '📋 '}{s === 'In Progress' && '🔥 '}{s}
                       </button>
@@ -202,7 +210,7 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
           <div className="flex gap-2">
             <button onClick={() => { setEatenOpen(false); setEatenNotes(''); }}
               className="flex-1 py-1.5 rounded border text-sm text-warm-gray hover:bg-cream">Cancel</button>
-            <button onClick={() => { onMarkEaten(d, eatenNotes.trim() || null); setEatenOpen(false); setEatenNotes(''); }}
+            <button disabled={eatenSaving} onClick={() => { onMarkEaten(d, eatenNotes.trim() || null); setEatenOpen(false); setEatenNotes(''); }}
               className="flex-1 py-1.5 rounded bg-terracotta text-white text-sm font-medium">🍴 Confirm Eaten</button>
           </div>
         </div>
@@ -212,60 +220,60 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
       <div className={`flex ${isGrid ? 'gap-1' : 'gap-1'} mt-3 pt-3 border-t border-charcoal/10 items-center`}>
         {showCook && !isCooked && !isInFridge && (
           isGrid
-            ? <button onClick={() => onCook(d)} disabled={!av.canCook} title={av.canCook ? 'Cook' : 'Missing ingredients'}
-                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>✅ Cook</button>
-            : <button onClick={() => onCook(d)} disabled={!av.canCook}
+            ? <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving} title={av.canCook ? 'Cook' : 'Missing ingredients'}
+                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>{cookSaving ? 'Saving…' : '✅ Cook'}</button>
+            : <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving}
                 className={`flex-1 py-1.5 rounded text-sm font-medium ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>
-                {av.canCook ? '✅ Cook' : 'Cook'}
+                {cookSaving ? 'Saving…' : av.canCook ? '✅ Cook' : 'Cook'}
               </button>
         )}
         {/* Cooked tab: Store in Fridge */}
         {showStoreInFridge && isCooked && (
           isGrid
-            ? <button onClick={() => onStoreInFridge(d)} title="Store in fridge"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-cyan-700 hover:bg-cyan-50">🧊 Fridge</button>
-            : <button onClick={() => onStoreInFridge(d)}
+            ? <button onClick={() => onStoreInFridge(d)} disabled={fridgeSaving} title="Store in fridge"
+                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-cyan-700 hover:bg-cyan-50">{fridgeSaving ? 'Saving…' : '🧊 Fridge'}</button>
+            : <button onClick={() => onStoreInFridge(d)} disabled={fridgeSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-cyan-700 hover:bg-cyan-50">
-                🧊 Store in Fridge
+                {fridgeSaving ? 'Saving…' : '🧊 Store in Fridge'}
               </button>
         )}
         {/* Fridge tab: Mark as Eaten (toggles inline notes input) */}
         {showMarkEaten && isInFridge && !eatenOpen && (
           isGrid
-            ? <button onClick={() => setEatenOpen(true)} title="Mark as eaten"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-terracotta hover:bg-terracotta/10">✅ Eaten</button>
-            : <button onClick={() => setEatenOpen(true)}
+            ? <button onClick={() => setEatenOpen(true)} disabled={eatenSaving} title="Mark as eaten"
+                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-terracotta hover:bg-terracotta/10">{eatenSaving ? 'Saving…' : '✅ Eaten'}</button>
+            : <button onClick={() => setEatenOpen(true)} disabled={eatenSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-terracotta hover:bg-terracotta/10">
-                ✅ Eaten
+                {eatenSaving ? 'Saving…' : '✅ Eaten'}
               </button>
         )}
         {/* Fridge tab: Mark as Wasted (no notes, logs notes='wasted' server-side) */}
         {showMarkEaten && isInFridge && !eatenOpen && (
           isGrid
-            ? <button onClick={() => onMarkWasted(d)} title="Wasted" aria-label="Wasted"
-                className="px-2 py-1 rounded-full text-xs bg-white/70 text-tomato hover:bg-tomato/10">🗑️</button>
-            : <button onClick={() => onMarkWasted(d)}
+            ? <button onClick={() => onMarkWasted(d)} disabled={eatenSaving} title="Wasted" aria-label="Wasted"
+                className="px-2 py-1 rounded-full text-xs bg-white/70 text-tomato hover:bg-tomato/10">{eatenSaving ? <Spinner /> : '🗑️'}</button>
+            : <button onClick={() => onMarkWasted(d)} disabled={eatenSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-tomato hover:bg-tomato/10">
-                🗑️ Wasted
+                {eatenSaving ? 'Saving…' : '🗑️ Wasted'}
               </button>
         )}
         {/* Quick action buttons for Menu Planner / All */}
         {!showCook && !showStoreInFridge && !showMarkEaten && !isCooked && !isInFridge && d.status !== 'In Progress' && (
           isGrid
-            ? <button onClick={() => onQuickStatus(d, 'In Progress')} title="Move to In Progress"
-                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-amber-700 hover:bg-amber-50">🔥 Start</button>
-            : <button onClick={() => onQuickStatus(d, 'In Progress')}
+            ? <button onClick={() => onQuickStatus(d, 'In Progress')} disabled={statusSaving} title="Move to In Progress"
+                className="flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap text-amber-700 hover:bg-amber-50">{statusSaving ? 'Saving…' : '🔥 Start'}</button>
+            : <button onClick={() => onQuickStatus(d, 'In Progress')} disabled={statusSaving}
                 className="flex-1 py-1.5 rounded text-sm font-medium text-amber-600 hover:bg-amber-50">
-                🔥 Start
+                {statusSaving ? 'Saving…' : '🔥 Start'}
               </button>
         )}
         {!showCook && !showStoreInFridge && !showMarkEaten && !isCooked && !isInFridge && d.status === 'In Progress' && (
           isGrid
-            ? <button onClick={() => onCook(d)} disabled={!av.canCook} title={av.canCook ? 'Cook' : 'Missing ingredients'}
-                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>✅ Cook</button>
-            : <button onClick={() => onCook(d)} disabled={!av.canCook}
+            ? <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving} title={av.canCook ? 'Cook' : 'Missing ingredients'}
+                className={`flex-1 min-w-0 px-2 py-1 rounded-full text-xs font-semibold bg-white/70 whitespace-nowrap ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>{cookSaving ? 'Saving…' : '✅ Cook'}</button>
+            : <button onClick={() => onCook(d)} disabled={!av.canCook || cookSaving}
                 className={`flex-1 py-1.5 rounded text-sm font-medium ${av.canCook ? 'text-sage hover:bg-sage/10' : 'text-light-gray cursor-not-allowed'}`}>
-                ✅ Cook
+                {cookSaving ? 'Saving…' : '✅ Cook'}
               </button>
         )}
         {/* Recipe button */}
@@ -288,18 +296,25 @@ function DishCard({ d, tab, layout = 'grid', stockRows, showRing, showStatusChip
           isGrid
             ? <button
                 type="button"
+                disabled={revertSaving}
                 onClick={(e) => { e.stopPropagation(); onRevert(d); }}
                 title="Revert one step back" aria-label="Revert"
                 className="shrink-0 px-2 py-1 rounded-full bg-white/70 text-xs font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal"
-              >↩</button>
+              >{revertSaving ? <Spinner /> : '↩'}</button>
             : <button
                 type="button"
+                disabled={revertSaving}
                 onClick={(e) => { e.stopPropagation(); onRevert(d); }}
                 title="Revert one step back" aria-label="Revert"
                 className="px-2.5 py-1.5 rounded text-xs font-semibold text-charcoal/70 hover:bg-light-gray/30 hover:text-charcoal flex items-center gap-1"
-              >↩ Revert</button>
+              >{revertSaving ? 'Saving…' : '↩ Revert'}</button>
         )}
       </div>
+      {showUnplan && (d.status === 'Planned' || d.status === 'In Progress') && (
+        <button type="button" onClick={() => onQuickStatus(d, 'Not planned')} disabled={statusSaving}
+          className={`w-full mt-1 font-semibold text-charcoal/70 bg-white/70 hover:bg-light-gray/30 disabled:opacity-60 ${isGrid ? 'px-2 py-1 rounded-full text-xs' : 'py-1.5 rounded text-sm'}`}
+        >{statusSaving ? 'Saving…' : '⏸️ Unplan'}</button>
+      )}
     </div>
   );
 }
@@ -312,6 +327,21 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
     const d = reverting;
     setReverting(null);
     if (d && onRevert) onRevert(d, restoreStock);
+  };
+
+  // Unplan (button or status menu) can be undone for 5 seconds.
+  const [unplanned, setUnplanned] = useState(null); // { id, name, previous }
+  const dismissUndo = useCallback(() => setUnplanned(null), []);
+  const changeStatus = async (dish, status) => {
+    const unplan = status === 'Not planned' && (dish.status === 'Planned' || dish.status === 'In Progress');
+    if (!unplan) return onQuickStatus(dish, status);
+    const saved = await onQuickStatus(dish, status, { quiet: true });
+    if (saved) setUnplanned({ id: dish.id, name: dish.name, previous: dish.status });
+  };
+  const undoUnplan = () => {
+    const current = dishes.find(d => d.id === unplanned.id);
+    setUnplanned(null);
+    if (current?.status === 'Not planned') onQuickStatus(current, unplanned.previous);
   };
 
   // Saved state from the old 6-tab layout is migrated (planned → Plan +
@@ -682,14 +712,15 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
                 layout={viewLayout}
                 stockRows={stockByDish && d.status !== 'Cooked' && d.status !== 'In Fridge' ? (stockByDish.get(d.id) || []) : undefined}
                 showRing={tab === 'planner' || tab === 'planned' || tab === 'all'}
-                showStatusChip={tab === 'planner' || tab === 'all'}
-                showStatusDropdown={tab === 'all'}
+                showStatusChip={visibleTab === 'planner' || tab === 'all'}
+                showStatusDropdown={visibleTab === 'planner' || tab === 'all'}
+                showUnplan={visibleTab === 'planner'}
                 hideCountryChip={countryFilter.length === 1}
                 showCook={tab === 'progress'}
                 showStoreInFridge={tab === 'cooked' || tab === 'all'}
                 showMarkEaten={tab === 'fridge' || tab === 'all'}
                 onCook={onCook}
-                onQuickStatus={onQuickStatus}
+                onQuickStatus={changeStatus}
                 onEdit={onEdit}
                 onRecipe={onRecipe}
                 onStoreInFridge={onStoreInFridge}
@@ -707,6 +738,14 @@ export default function DishesPage({ dishes, dishIngs = [], dishInts = [], ingre
           dish={reverting}
           onConfirm={handleConfirmRevert}
           onCancel={() => setReverting(null)}
+        />
+      )}
+      {unplanned && (
+        <UndoToast
+          key={unplanned.id}
+          message={`${unplanned.name} unplanned`}
+          onUndo={undoUnplan}
+          onDismiss={dismissUndo}
         />
       )}
     </div>

@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import { getDishTypeEmoji, getIngredientEmoji } from '../../config/emoji.js';
 import UsedUpPopup from '../ui/UsedUpPopup.jsx';
 import UndoToast from '../ui/UndoToast.jsx';
+import { useBusy } from '../ui/Busy.jsx';
 import { getUseSoonItems, getExpirySuggestions, getFridgeDishes, getReadyDishes } from '../../engines/today.js';
 
 const READY_LIMIT = 4;
@@ -48,6 +49,7 @@ export default function TodayPage({
   onMarkEaten, onClearIngredient, onUndoClearIngredient, onBuy, onCook, onRecipe,
   onOpenDishes, onOpenShop,
 }) {
+  const isBusy = useBusy();
   const [confirming, setConfirming] = useState(null); // ingredient pending Used-up confirmation
   const [undoState, setUndoState] = useState(null);   // { ingredient, logId, prevStockQty, reason }
 
@@ -109,8 +111,8 @@ export default function TodayPage({
                         {stale ? ' — eat soon' : ''}
                       </p>
                     </div>
-                    <button onClick={() => onMarkEaten?.(dish, null)}
-                      className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl bg-terracotta text-white text-xs font-semibold">✅ Eaten</button>
+                    <button onClick={() => onMarkEaten?.(dish, null)} disabled={isBusy(`eaten:${dish.id}`)}
+                      className="disabled:opacity-60 shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl bg-terracotta text-white text-xs font-semibold">{isBusy(`eaten:${dish.id}`) ? 'Saving…' : '✅ Eaten'}</button>
                   </li>
                 );
               })}
@@ -137,8 +139,8 @@ export default function TodayPage({
                           {' · '}{item.stock_qty} {item.unit}
                         </p>
                       </div>
-                      <button onClick={() => setConfirming(item)}
-                        className="shrink-0 min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold text-charcoal bg-white">✓ Used up</button>
+                      <button onClick={() => setConfirming(item)} disabled={isBusy(`used:${item.id}`)}
+                        className="disabled:opacity-60 shrink-0 min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold text-charcoal bg-white">{isBusy(`used:${item.id}`) ? 'Saving…' : '✓ Used up'}</button>
                       {expired && onBuy && (
                         <button onClick={() => onBuy(item)}
                           className="shrink-0 min-h-[40px] px-3 py-2 rounded-xl bg-terracotta text-white text-xs font-semibold">Buy</button>

@@ -4,9 +4,11 @@
 import { useState, useMemo } from 'react';
 import { LayerIcon, PlusIcon, EditIcon, DelIcon } from '../ui/Icons';
 import FilterBar from '../ui/FilterBar';
+import { useBusy, Spinner } from '../ui/Busy.jsx';
 import { getCatEmoji } from '../../config/emoji.js';
 
 export default function PrepsPage({ intermediates, ingredients, intIngredients, onAdd, onEdit, onPrepare, onDelete }) {
+  const isBusy = useBusy();
   const [catFilter, setCatFilter] = useState([]);
   const [statusFilter, setStatusFilter] = useState([]);
 
@@ -92,7 +94,7 @@ export default function PrepsPage({ intermediates, ingredients, intIngredients, 
                   <div className="flex gap-1 mt-3 pt-3 border-t">
                     <button onClick={() => onPrepare(t)} disabled={!t._availability?.canPrepare} className={`flex-1 py-1.5 rounded text-sm ${t._availability?.canPrepare ? 'text-purple hover:bg-purple/10' : 'text-light-gray cursor-not-allowed'}`}>Prepare</button>
                     <button onClick={() => onEdit(t)} className="p-1.5 rounded text-warm-gray hover:bg-light-gray/20"><EditIcon /></button>
-                    <button onClick={() => onDelete(t)} className="p-1.5 rounded text-warm-gray hover:text-tomato"><DelIcon /></button>
+                    <button onClick={() => onDelete(t)} disabled={isBusy(`delete-int:${t.id}`)} className="disabled:opacity-60 p-1.5 rounded text-warm-gray hover:text-tomato">{isBusy(`delete-int:${t.id}`) ? <Spinner /> : <DelIcon />}</button>
                   </div>
                 </div>
               );

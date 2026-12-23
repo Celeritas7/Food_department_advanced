@@ -135,8 +135,37 @@ try {
   render(React.createElement(DishesPage, dishProps));
   assert.ok(text().includes('Onigiri') && !text().includes('Pudding'), 'old In Progress → Cooking');
   act(() => tree.unmount());
+
+  // ─── Unplan with Undo, on the Plan tab ───
+  const statusCalls = [];
+  let current = dishes;
+  const onQuickStatus = async (d, status, options) => {
+    statusCalls.push([d.id, status, !!options?.quiet]);
+    current = current.map(x => x.id === d.id ? { ...x, status } : x);
+    tree.update(React.createElement(DishesPage, { ...dishProps, dishes: current, onQuickStatus }));
+    return true;
+  };
+  store.set('fd_dishTab', 'planner');
+  store.set('fd_dishPlannedOnly', '1');
+  render(React.createElement(DishesPage, { ...dishProps, onQuickStatus }));
+  assert.ok(button('Planned ▾'), 'status menu is offered on the Plan tab');
+  await click('⏸️ Unplan');
+  assert.deepEqual(statusCalls.at(-1), ['pud', 'Not planned', true]);
+  assert.ok(text().includes('No planned dishes') && text().includes('unplanned'), 'list is empty and Undo is offered');
+  await click('Undo');
+  assert.deepEqual(statusCalls.at(-1), ['pud', 'Planned', false]);
+  assert.ok(button('⏸️ Unplan'), 'Undo brings the dish back');
+  act(() => tree.unmount());
+
+  // ─── Saving buttons are disabled ───
+  const { BusyContext } = await server.ssrLoadModule('/src/components/ui/Busy.jsx');
+  const BuyDialog = await load('/src/components/forms/BuyDialog.jsx');
+  render(React.createElement(BusyContext.Provider, { value: key => key === 'buy:milk' },
+    React.createElement(BuyDialog, { ingredient: ingredients[0], onBuy() {}, onCancel() {} })));
+  assert.equal(button('Saving…').props.disabled, true, 'Buy is disabled while saving');
+  act(() => tree.unmount());
   tree = null;
 
-  console.log('Today layout checks passed: Today sections, actions, undo and empty states; More rows; Shop without the expiry tab and In Stock link; 4 Dishes tabs, Planned/Cooked chips and saved-tab migration.');
+  console.log('Today layout checks passed: Today sections, actions, undo and empty states; More rows; Shop without the expiry tab and In Stock link; 4 Dishes tabs, Planned/Cooked chips and saved-tab migration; Unplan with Undo and the busy Buy button.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }

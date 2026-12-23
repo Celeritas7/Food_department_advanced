@@ -4,9 +4,11 @@ import { parseIngredientAliases } from '../../engines/ingredientIdentity.js';
  */
 import { stockStatus, normalizeUnit } from '../../engines/pantry.js';
 import { useState } from 'react';
+import { useBusy } from '../ui/Busy.jsx';
 import { ALL_CATEGORIES, getCatEmoji } from '../../config/emoji.js';
 
 export default function IngredientForm({ initial, onSave, onCancel }) {
+  const saving = useBusy()(`ing:${initial?.id || 'new'}`);
   const [aliasText, setAliasText] = useState((initial?.aliases || []).join(', '));
   const [name, setName] = useState(initial?.name || '');
   const [unit, setUnit] = useState(initial?.unit || 'g');
@@ -100,7 +102,7 @@ export default function IngredientForm({ initial, onSave, onCancel }) {
       </div>
       <div className="flex gap-3 pt-4 border-t">
         <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg border">Cancel</button>
-        <button type="submit" className="flex-1 py-2 rounded-lg bg-terracotta text-white">{initial ? 'Update' : 'Add'}</button>
+        <button type="submit" disabled={saving} className="flex-1 py-2 rounded-lg bg-terracotta text-white disabled:opacity-60">{saving ? 'Saving…' : initial ? 'Update' : 'Add'}</button>
       </div>
     </form>
   );
