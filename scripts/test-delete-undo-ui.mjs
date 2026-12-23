@@ -14,9 +14,9 @@ const events = new EventTarget();
 globalThis.window = Object.assign(events, { location: { href: 'http://localhost/', origin: 'http://localhost' }, scrollTo() {} });
 globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible', body: {}, createElement: () => ({}), head: { appendChild() {} } });
 
-let db, requests, failDeletes, dropDeletes, failPatches;
+let db, requests, failDeletes, dropDeletes, failPatches, holdDishReads;
 const reset = () => {
-  requests = []; failDeletes = dropDeletes = failPatches = false;
+  requests = []; failDeletes = dropDeletes = failPatches = holdDishReads = false;
   const now = new Date().toISOString();
   const ing = (id, name) => ({ id, name, unit: 'g', stock_qty: 500, stock_status: 'known', shelf_life_days: 300, category: 'Vegetables', aliases: [], unit_conversions: [], purchased_at: now, last_updated: now });
   db = {
@@ -35,6 +35,7 @@ globalThis.fetch = async (input, init = {}) => {
   const table = url.pathname.split('/').pop().replace('food_department_', '');
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'content-range': `0-${body.length || 0}/${body.length || 0}` } });
   if (method !== 'GET') requests.push(`${method} ${table}`);
+  if (holdDishReads && method === 'GET' && table === 'dishes') return new Promise(() => {});
   const match = row => [...url.searchParams].every(([k, v]) => {
     if (v.startsWith('eq.')) return String(row[k]) === v.slice(3);
     if (v.startsWith('not.in.(')) return !v.slice(8, -1).split(',').includes(String(row[k]));
@@ -92,6 +93,8 @@ const until = async (check, what) => {
 };
 const event = { stopPropagation() {}, preventDefault() {} };
 const click = async name => { await until(() => find(name), 'button ' + name); await act(async () => { await find(name).props.onClick(event); }); };
+// Like a real tap: does not wait for the action to finish.
+const tap = async name => { await until(() => find(name), 'button ' + name); await act(async () => { find(name).props.onClick(event); }); };
 const submit = () => act(async () => { await tree.root.findByType('form').props.onSubmit(event); });
 const openApp = async page => {
   sessionStorage.setItem('fd_page', page);
@@ -184,6 +187,16 @@ try {
     assert.notDeepEqual(db.dishes[0].last_cook_deductions, amounts);
     closeApp();
   }
+  // Wasted and undone twice, the second time before the list is read again.
+  inFridge(); await openFridge(); await click('Wasted'); await until(() => find('Undo'), 'the first Undo');
+  holdDishReads = true;
+  await tap('Undo'); await until(() => text().includes('is back in the fridge'), 'the first undo');
+  await tap('Wasted'); await until(() => find('Undo'), 'the second Undo');
+  assert.equal(db.dishes[0].last_cook_deductions, null);
+  await tap('Undo'); await until(() => !find('Undo') && db.dishes[0].status === 'In Fridge', 'the second undo');
+  await until(() => db.dishes[0].last_cook_deductions, 'the cooked amounts after a quick second Undo');
+  assert.deepEqual(db.dishes[0].last_cook_deductions, amounts);
+  closeApp();
   // From Today, then the dish is changed elsewhere: Undo says why it cannot run.
   inFridge(); await openApp('today'); await click('✅ Eaten'); await until(() => find('Undo'), 'Undo on Today');
   db.dishes[0].status = 'Planned';
@@ -217,7 +230,7 @@ try {
   assert.ok(!find('Undo') && db.cook_history.length === 1, 'undoing the delete does not bring the older Undo back');
   closeApp();
 
-  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
+  console.log('Delete/Undo app checks passed: Undo returns an eaten or wasted dish to the fridge with its cooked amounts, even twice in a row, and also when an edit form is then saved; Undo sends nothing; dish and preparation forms wait for a pending delete and keep an ingredient whose delete failed; a delete cut off by closing the page is finished once on the next open.');
 } catch (error) { console.error(error); process.exitCode = 1; }
 finally { if (tree) act(() => tree.unmount()); await server.close(); }
 process.exit();
