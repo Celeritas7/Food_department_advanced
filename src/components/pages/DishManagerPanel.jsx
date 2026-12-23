@@ -124,7 +124,7 @@ export default function DishManagerPanel({ dishes, onQuickStatus, onBulkStatus, 
             return (
               <button key={c} onClick={() => { setCountryTab(c); setSelected(new Set()); }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap flex items-center gap-1 ${
-                  countryTab === c ? 'bg-plum/80 text-white' : 'bg-white text-warm-gray border hover:border-gray-300'
+                  countryTab === c ? 'bg-purple text-white' : 'bg-white text-warm-gray border hover:border-gray-300'
                 }`}>
                 {c === 'all' ? '🌍 All countries' : `${getCountryFlag(c)} ${c}`}
                 <span className={`text-xs px-1.5 rounded-full ${countryTab === c ? 'bg-white/20' : 'bg-cream'}`}>{count}</span>
